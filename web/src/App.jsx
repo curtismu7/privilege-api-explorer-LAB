@@ -18,7 +18,7 @@ const VERSION = (() => { try { return JSON.parse(fs.readFileSync(new URL("../../
 
 const MODE_LINES = {
   mock: "An in-process mock of the Privilege console API answers on this machine, and the sample tenant is illustrative, not a recording. Nothing leaves this machine, and write calls change only that in-memory sample.",
-  real: "Owner-run: calls go to the console origin of the connection you use, with your saved API key and secret, and act on it. GET, POST and PUT calls run even with the writes switch off, so a POST or PUT can change that console; only PATCH and DELETE wait for the per-connection switch.",
+  real: "Owner-run: calls go to the console origin of the connection you use, with your saved API key and secret, and act on it. Writes stay off until you enable them per connection.",
 };
 const NAV = [["explorer", "Explorer"], ["connections", "Connections"], ["audit", "Audit"], ["diagram", "Diagram"]];
 const store = {
@@ -84,11 +84,10 @@ function Shell() {
 
   const reload = useCallback(async () => { const r = await api.get("/api/connections"); if (r.ok) setConns(r.json.connections); return r.ok ? r.json.connections : []; }, []);
   const select = useCallback((id) => { setActiveId(id); store.set("pae.active", id); }, []);
-  // The mode decides which saved connections the page works with: Mock uses the in-process mock console (a connection
-  // whose URL is loopback — the same criterion the server uses), Real uses the real consoles. Never the label: labels
-  // are free text.
-  const isLoopbackConn = (c) => { try { return ["127.0.0.1", "localhost", "::1"].includes(new URL(c.url).hostname); } catch { return false; } };
-  const modeConns = conns.filter((c) => (mode === "mock") === isLoopbackConn(c));
+  // The mode decides which saved connections the page works with: Mock uses the lab's own in-process mock console, Real
+  // uses the real consoles (a loopback desktop console included). The server says which is which (`mock`, the same
+  // criterion its mock_mode gate uses). Never the label: labels are free text.
+  const modeConns = conns.filter((c) => (mode === "mock") === Boolean(c.mock));
   const active = modeConns.find((c) => c.id === activeId) || modeConns[0] || null;
 
   const runTest = useCallback(async (id) => {

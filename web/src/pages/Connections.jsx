@@ -61,7 +61,7 @@ function ConnCard({ c, active, onSelect, onChange, onTest, say }) {
       </div>
       <label className={`writes${c.allowWrites ? " writes--on" : ""}`}>
         <input type="checkbox" checked={c.allowWrites} onChange={(e) => setWrites(e.target.checked)} />
-        Allow writes for this connection {c.allowWrites ? "(ON: PATCH and DELETE calls can run too)" : "(off: GET, POST and PUT run; PATCH and DELETE are blocked)"}
+        Allow writes for this connection {c.allowWrites ? "(ON: write and destructive calls can run)" : "(off: GET calls only)"}
       </label>
     </li>
   );

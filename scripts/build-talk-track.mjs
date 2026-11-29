@@ -44,13 +44,13 @@ Press P (or the Present button) for presenter mode: larger text, and the \`Mode:
 
 **Why it matters:** one pane, one call, no hidden layers: what you see is what the console sent.
 
-## 4. PATCH and DELETE are gated
+## 4. Writes are gated
 
 **Do:** open a DELETE operation with writes off. Point at the hint. (Optional, owner call: enable writes on the connection and run it against the mock.)
 
-**Say:** "GET, POST and PUT run without the per-connection switch, so a POST or PUT can change a real console; DELETE and PATCH always need it. A blocked call is a 403 and an audit line. The console's own 401 or 403 — wrong key, scope too small — is passed through and shown as-is."
+**Say:** "Read-only by default. POST, PUT, PATCH and DELETE all need the per-connection switch; GET runs without it. A blocked call is a 403 and an audit line. The console's own 401 or 403 — wrong key, scope too small — is passed through and shown as-is."
 
-**Why it matters:** only PATCH and DELETE wait for the switch, so a POST or PUT can change a real console with it off: say so before you run one against Real.
+**Why it matters:** the demo can explore an admin plane without being able to change it by accident.
 
 ## 5. The evidence
 

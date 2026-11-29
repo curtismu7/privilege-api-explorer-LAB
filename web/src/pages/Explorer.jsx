@@ -8,13 +8,13 @@ const METHODS = ["GET", "POST", "PUT", "DELETE", "PATCH"];
 // The keys a reader looks for in a console response (the mock and the real console share the imodel shape: ObjectMeta + Spec).
 const RESULT_HOT = ["Kind", "State"];
 
-// The per-operation hint says what the writes switch does for this method. The server gates PATCH and DELETE only
-// (SAFE_WRITE_METHODS in server/src/client.js): POST and PUT run with the switch off.
+// The per-operation hint says what the writes switch does for this method. The server runs only GET (and HEAD) with the
+// switch off: POST, PUT, PATCH and DELETE all need it (READ_METHODS in server/src/client.js).
 export function methodHint(method) {
   if (method === "GET") return "A read: runs whenever the connection exists.";
   if (method === "DELETE") return "Destructive: runs only when writes are enabled on the connection.";
   if (method === "PATCH") return "A write: runs only when writes are enabled on the connection.";
-  return "A write: runs even with writes off; only PATCH and DELETE wait for the writes switch.";
+  return "A write: runs only when writes are enabled on the connection.";
 }
 
 function MethodBadge({ m }) {

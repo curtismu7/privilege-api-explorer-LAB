@@ -19,8 +19,9 @@ import { shelfInfo } from './shelfLink.js';
 const HAY = (o) => `${o.method} ${o.path} ${o.tag} ${o.summary} ${o.opId || ''}`.toLowerCase();
 const OPS = catalog.operations.map((o, i) => ({ id: `op-${i + 1}`, ...o, klass: CLASS_BY_METHOD[o.method] || 'write' }));
 const OPS_BY_ID = new Map(OPS.map((o) => [o.id, o]));
-// A mock connection points at the in-process mock (loopback). Anything else is Real.
-const isMockConn = (c) => { try { return ['127.0.0.1', 'localhost', '::1'].includes(new URL(c.url).hostname); } catch { return false; } };
+// A loopback host: what the Real guard (real_refused) has always treated as "not a real console" on routes that touch no network.
+const isLoopbackConn = (c) => { try { return ['127.0.0.1', 'localhost', '::1'].includes(new URL(c.url).hostname); } catch { return false; } };
+const sameOrigin = (a, b) => { try { return new URL(a).origin === new URL(b).origin; } catch { return false; } };
 
 export function createApp({ env = process.env, lab = labAllowedHosts(env), store, mock, now = Date.now, fetchImpl = fetch, diagramsDir = DIAGRAM_DIR } = {}) {
   const diagrams = createDiagrams({ dir: diagramsDir }); // diagram-studio/1 data, validated now: an invalid file stops the app from starting
@@ -29,6 +30,9 @@ export function createApp({ env = process.env, lab = labAllowedHosts(env), store
   const audit = createAudit({ dir });
   const theMock = mock || createMock();
   let mockStarted = Boolean(mock?.base);
+  // Mock is ONLY this lab's own in-process mock origin. A loopback console on another port (a local desktop console typed
+  // as https://127.0.0.1:<port>) is Real.
+  const isMockConn = (c) => Boolean(theMock.base) && sameOrigin(c.url, theMock.base);
   const ensureMock = async () => { if (!mockStarted) { await theMock.start(); mockStarted = true; } };
   const callPrivilege = createClient({ fetchImpl });
   const health = createHealth({ store, env });
@@ -46,6 +50,7 @@ export function createApp({ env = process.env, lab = labAllowedHosts(env), store
 
   const secretsFor = (conn) => store.secretsOf(conn);
   const view = (c) => store.publicView(c);
+  const pageView = (c) => ({ ...view(c), mock: isMockConn(c) }); // what the page gets: `mock` says this is the lab's own mock console (the page sorts its lists by it)
 
   function fail(res, conn, err) {
     const secrets = conn ? secretsFor(conn) : [];
@@ -77,11 +82,18 @@ export function createApp({ env = process.env, lab = labAllowedHosts(env), store
   app.use(express.json({ limit: '200kb' }));
   app.use('/api/health', health.router);
 
-  const h = (fn) => async (req, res) => {
+  // `net`: the route calls the console. Such a route answers only for the lab's own mock in Mock (409 mock_mode), and a
+  // connection that is not the lab's mock is Real and refused while the Real guards fail. Both checks run before any
+  // netguard permit or network access.
+  const h = (fn, { net = false } = {}) => async (req, res) => {
     const conn = req.params.id ? store.get(req.params.id) : null;
     if (req.params.id && !conn) return res.status(404).json({ error: 'not_found', message: 'no such connection' });
-    // A connection that does not point at the loopback mock is Real, and Real is refused while the guards fail.
-    if (conn && !isMockConn(conn) && realGate) return refuseReal(res);
+    // A connection that is not loopback is Real, and Real is refused while the guards fail.
+    if (conn && !isLoopbackConn(conn) && realGate) return refuseReal(res);
+    if (net && conn && !isMockConn(conn)) {
+      if (realGate) return refuseReal(res);
+      if (runMode === 'mock') return res.status(409).json({ error: 'mock_mode', message: 'In Mock only the built-in mock console can be called. Switch to Real to call this connection.' });
+    }
     try {
       await withPermits(conn, () => fn(req, res, conn));
     } catch (err) { fail(res, conn, err); }
@@ -126,7 +138,7 @@ export function createApp({ env = process.env, lab = labAllowedHosts(env), store
   });
 
   // ---- connections
-  app.get('/api/connections', (_req, res) => res.json({ connections: store.list().map(view) }));
+  app.get('/api/connections', (_req, res) => res.json({ connections: store.list().map(pageView) }));
   app.post('/api/connections', (req, res) => {
     // In mock mode a connection is only useful against the loopback mock; refuse anything else before it is stored.
     if (runMode === 'mock') {
@@ -134,7 +146,7 @@ export function createApp({ env = process.env, lab = labAllowedHosts(env), store
       let ok = false; try { ok = new URL(b.url || 'x').hostname === '127.0.0.1' || new URL(b.url || 'x').hostname === 'localhost'; } catch { /* refused below */ }
       if (!ok) return refuseReal(res);
     } else if (realGate) return refuseReal(res);
-    try { const c = store.create(req.body || {}); health.refresh(); res.status(201).json(view(c)); }
+    try { const c = store.create(req.body || {}); health.refresh(); res.status(201).json(pageView(c)); }
     catch (err) { res.status(400).json({ error: 'bad_request', message: scrub(err.message, [req.body?.apiSecret]) }); }
   });
   // One-click Real preset: the connection comes from the shared settings file (console URL, tenant and CA from the
@@ -151,16 +163,16 @@ export function createApp({ env = process.env, lab = labAllowedHosts(env), store
       return res.status(409).json({ error: 'needs_setup', message: 'Set PRIV_EXPLORER_API_KEY and PRIV_EXPLORER_API_SECRET (plus PRIV_LOG_CONSOLE_URL and PRIV_LOG_CONSOLE_TENANT) in the shared settings file (~/Development/.env, mode 600) and restart.' });
     }
     const exists = store.list().some((c) => c.url === url && c.tenant === tenant);
-    if (exists) return res.status(200).json({ ok: true, existing: true, connection: view(store.list().find((c) => c.url === url && c.tenant === tenant)) });
+    if (exists) return res.status(200).json({ ok: true, existing: true, connection: pageView(store.list().find((c) => c.url === url && c.tenant === tenant)) });
     try {
       const c = store.create({ kind: 'privilege', label: `Privilege console (${new URL(url).hostname})`, url, tenant, apiKey: key, apiSecret: secret, insecureTls: Boolean(ca) });
       health.refresh();
       audit.record({ conn: view(c), op: 'preset-settings', outcome: 'ok', note: 'connection created from the shared settings file' });
-      res.status(201).json({ ok: true, existing: false, connection: view(c) });
+      res.status(201).json({ ok: true, existing: false, connection: pageView(c) });
     } catch (err) { res.status(400).json({ error: 'bad_request', message: scrub(err.message, [secret]) }); }
   });
   app.delete('/api/connections/:id', h((_req, res, conn) => { store.remove(conn.id); health.refresh(); res.json({ ok: true }); }));
-  app.post('/api/connections/:id/settings', h((req, res, conn) => res.json(view(store.update(conn.id, { allowWrites: req.body?.allowWrites })))));
+  app.post('/api/connections/:id/settings', h((req, res, conn) => res.json(pageView(store.update(conn.id, { allowWrites: req.body?.allowWrites })))));
 
   // Connection check: one cheap real GET against the console to prove the credential works.
   app.post('/api/connections/:id/test', h(async (_req, res, conn) => {
@@ -177,7 +189,7 @@ export function createApp({ env = process.env, lab = labAllowedHosts(env), store
       audit.record({ conn: view(conn), op: 'connection-test', outcome: err.code === 'login_required' ? 'refused' : 'error', status: err.httpStatus, note: err.code });
       res.json({ ok, error: String(err.code || 'error'), message });
     }
-  }));
+  }, { net: true }));
 
   // ---- the API catalog: full swagger surface, searchable
   app.get('/api/spec', (req, res) => {
@@ -204,7 +216,7 @@ export function createApp({ env = process.env, lab = labAllowedHosts(env), store
     res.json(op);
   });
 
-  // ---- the call proxy: one operation against one connection, real or mock. The writes switch gates PATCH and DELETE only; GET, POST and PUT run without it. This route does not check the run mode.
+  // ---- the call proxy: one operation against one connection, real or mock. Read-only by default: POST, PUT, PATCH and DELETE need the connection's writes switch (client.js). In Mock it answers only for the lab's own mock console (409 mock_mode, see `h`).
   app.post('/api/connections/:id/call', h(async (req, res, conn) => {
     const { opId, values, body } = req.body || {};
     const op = OPS_BY_ID.get(String(opId || ''));
@@ -223,7 +235,7 @@ export function createApp({ env = process.env, lab = labAllowedHosts(env), store
       audit.record({ conn: view(conn), op: op.opId, path: built.path, outcome: err.code === 'login_required' ? 'refused' : 'error', status: err.httpStatus, ms, note: err.code });
       throw err;
     }
-  }));
+  }, { net: true }));
 
   // ---- audit + mock call log (evidence for the UI)
   app.get('/api/audit', (_req, res) => res.json({ entries: audit.recent() }));

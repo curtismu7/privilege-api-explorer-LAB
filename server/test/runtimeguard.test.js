@@ -109,7 +109,15 @@ test('Real holds a permit for the console host of the connection in use while an
   } finally { await s.close(); guard.restore(); }
 });
 
-test('the Mock guarantee is page-enforced: in Mock run mode /call still reaches a saved real console and a loopback console on another port (known, owner decision pending)', async () => {
+// A loopback listener that is not the in-process mock: stands in for a local desktop console typed as http://127.0.0.1:<port>.
+async function otherLoopback() {
+  const hits = [];
+  const srv = http.createServer((q, r) => { hits.push(q.method); r.setHeader('content-type', 'application/json'); r.end('{"note":"other-loopback"}'); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  return { hits, port: srv.address().port, close: () => new Promise((r) => srv.close(r)) };
+}
+
+test('the Mock guarantee is server-enforced: in Mock /call and /test refuse every connection but the built-in mock (409 mock_mode) before any permit or network access; in Real they work', async () => {
   const seen = [];
   const fetchImpl = async (url, init) => {
     const host = new URL(url).hostname;
@@ -117,27 +125,63 @@ test('the Mock guarantee is page-enforced: in Mock run mode /call still reaches 
     seen.push({ host, permitted: isAllowed(host) });
     return new Response(JSON.stringify({ note: 'stub' }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
-  // A loopback listener that is not the in-process mock: stands in for a local desktop console.
-  const hits = [];
-  const other = http.createServer((q, r) => { hits.push(q.method); r.setHeader('content-type', 'application/json'); r.end('{"note":"other-loopback"}'); });
-  await new Promise((r) => other.listen(0, '127.0.0.1', r));
-  const guard = installNetguard();
+  const other = await otherLoopback();
+  const guard = installNetguard(); // the REAL netguard: any non-loopback socket, DNS lookup, fetch or UDP send is recorded in guard.attempts
   const s = await startApp({ fetchImpl });
   try {
-    const real = (await s.call('POST', '/api/connections', connBody({ url: 'https://console.example.com', apiKey: 'k', apiSecret: 'secret-x' }))).json;
+    const mk = async (b) => (await s.call('POST', '/api/connections', b)).json;
+    const real = await mk(connBody({ url: 'https://console.example.com', apiKey: 'k', apiSecret: 'secret-x' }));
+    const desktop = await mk(connBody({ url: 'https://local.procyon.ai:8643', apiKey: 'k', apiSecret: 'secret-d' })); // the README's desktop-console example
+    const lo = await mk(connBody({ url: `http://127.0.0.1:${other.port}`, apiKey: 'k', apiSecret: 'secret-y' })); // a loopback console on another port
+    const mock = await mk(withMockUrl(s));
+    const listed = (await s.call('GET', '/api/connections')).json.connections;
+    assert.deepEqual(listed.map((c) => [c.id, c.mock]), [[real.id, false], [desktop.id, false], [lo.id, false], [mock.id, true]], 'only the lab\'s own mock origin is Mock; local.procyon.ai and a loopback console on another port are Real');
     const spec = (await s.call('GET', '/api/spec?q=users')).json;
     const usersOp = spec.operations.find((o) => o.method === 'GET' && o.path === '/api/{ObjectMeta.Tenant}/v1/users');
-    const postOp = spec.operations.find((o) => o.method === 'POST' && o.path === '/api/{ObjectMeta.Tenant}/v1/users');
+    const call = (c) => s.call('POST', `/api/connections/${c.id}/call`, { opId: usersOp.id, values: {} });
+    const probe = (c) => s.call('POST', `/api/connections/${c.id}/test`);
+
+    // ---- Mock run mode
     assert.equal((await s.call('POST', '/api/mode', { source: 'mock' })).json.source, 'mock');
-    assert.equal((await s.call('GET', '/api/info')).json.mode, 'mock', 'the run mode is Mock');
-    // The real connection is still called: the route never looks at the run mode (the page hides the connection in Mock).
-    assert.equal((await s.call('POST', `/api/connections/${real.id}/call`, { opId: usersOp.id, values: {} })).json.status, 200);
-    assert.deepEqual(seen, [{ host: 'console.example.com', permitted: true }], 'the saved real console was reached in Mock, under its permit');
-    // A connection typed as a loopback origin on any port counts as Mock and is reached, with a POST and writes off.
-    const lo = (await s.call('POST', '/api/connections', connBody({ url: `http://127.0.0.1:${other.address().port}`, apiKey: 'k', apiSecret: 'secret-y' })));
-    assert.equal(lo.status, 201, lo.text);
-    const posted = await s.call('POST', `/api/connections/${lo.json.id}/call`, { opId: postOp.id, values: {}, body: {} });
-    assert.equal(posted.json.body.note, 'other-loopback');
-    assert.deepEqual(hits, ['POST'], 'a POST with writes off reached the other loopback listener, not the in-memory mock');
-  } finally { await s.close(); guard.restore(); await new Promise((r) => other.close(r)); }
+    for (const c of [real, desktop, lo]) {
+      for (const [what, r] of [['call', await call(c)], ['test', await probe(c)]]) {
+        assert.equal(r.status, 409, `${what} on ${c.url} in Mock: ${r.text}`);
+        assert.equal(r.json.error, 'mock_mode');
+      }
+    }
+    assert.deepEqual(seen, [], 'no saved real console was reached in Mock');
+    assert.deepEqual(other.hits, [], 'the loopback console on another port was not reached in Mock');
+    assert.deepEqual(guard.attempts, [], 'the real netguard recorded zero attempts');
+    assert.equal((await call(mock)).json.status, 200, 'the lab\'s own mock still works in Mock');
+    assert.equal((await probe(mock)).json.ok, true);
+    assert.deepEqual(seen, []);
+    assert.deepEqual(guard.attempts, []);
+
+    // ---- Real run mode: the same connections are called, each under its own permit
+    assert.equal((await s.call('POST', '/api/mode', { source: 'real' })).json.source, 'real');
+    assert.equal((await call(real)).json.status, 200);
+    assert.equal((await call(desktop)).json.status, 200);
+    assert.deepEqual(seen, [{ host: 'console.example.com', permitted: true }, { host: 'local.procyon.ai', permitted: true }], 'in Real the saved consoles are reached under their permits');
+    assert.equal((await call(lo)).json.body.note, 'other-loopback');
+    assert.deepEqual(other.hits, ['GET'], 'in Real the loopback console on another port is called');
+    assert.deepEqual(guard.attempts, [], 'the permits are for the connection\'s own host only');
+  } finally { await s.close(); guard.restore(); await other.close(); }
+});
+
+test('a loopback console on another port is Real: it does not bypass the Real opt-in (403 real_refused, nothing reached)', async () => {
+  const other = await otherLoopback();
+  const guard = installNetguard();
+  const s = await startApp({ env: { PRIVILEGE_EXPLORER_MODE: 'mock' } }); // the owner has not opted in to Real
+  try {
+    const lo = await s.call('POST', '/api/connections', connBody({ url: `http://127.0.0.1:${other.port}`, apiKey: 'k', apiSecret: 'secret-z' }));
+    assert.equal(lo.status, 201, lo.text); // saving a loopback origin is still allowed in Mock; calling it is not
+    const spec = (await s.call('GET', '/api/spec?q=users')).json;
+    const usersOp = spec.operations.find((o) => o.method === 'GET' && o.path === '/api/{ObjectMeta.Tenant}/v1/users');
+    const r = await s.call('POST', `/api/connections/${lo.json.id}/call`, { opId: usersOp.id, values: {} });
+    assert.equal(r.status, 403, r.text); assert.equal(r.json.error, 'real_refused');
+    assert.equal((await s.call('POST', `/api/connections/${lo.json.id}/test`)).json.error, 'real_refused');
+    assert.deepEqual(other.hits, []);
+    assert.deepEqual(guard.attempts, []);
+    assert.equal((await s.call('DELETE', `/api/connections/${lo.json.id}`)).status, 200, 'a saved connection can still be deleted');
+  } finally { await s.close(); guard.restore(); await other.close(); }
 });

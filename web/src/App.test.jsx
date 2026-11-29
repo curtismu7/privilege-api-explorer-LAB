@@ -22,7 +22,7 @@ test("skip link, nav and modal: Mock is the default, the modal says what is simu
   expect(modal).toHaveTextContent(/Nothing leaves this machine/);
   expect(screen.queryByTestId("banner")).toBeNull();
   expect(document.querySelector("main > .banner, [data-testid=banner] .banner")).toBeNull();
-  await waitFor(() => expect(screen.getByTestId("writes-notice")).toHaveTextContent(/The writes switch is off. GET, POST and PUT calls still run; PATCH and DELETE calls are blocked/));
+  await waitFor(() => expect(screen.getByTestId("writes-notice")).toHaveTextContent(/Writes are off. Read calls \(GET\) run; write and destructive calls are blocked/));
   await userEvent.setup().click(screen.getByTestId("mode-modal-ok"));
   expect(screen.queryByTestId("mode-modal")).toBeNull();
   expect(screen.getByTestId("mode")).toHaveTextContent("Mode: mock");
@@ -122,7 +122,7 @@ test("a destructive operation warns that writes must be enabled", async () => {
   expect(screen.getByTestId("op-runner")).toHaveTextContent(/runs only when writes are enabled/);
 });
 
-test("a POST operation says it runs even with writes off, not that it waits for the switch", async () => {
+test("a POST operation says it runs only when writes are enabled, like PATCH and DELETE", async () => {
   fakeApi();
   const user = userEvent.setup();
   render(<App />);
@@ -130,16 +130,15 @@ test("a POST operation says it runs even with writes off, not that it waits for 
   const post = screen.getAllByTestId("op-card").find((c) => c.textContent.includes("POST"));
   await user.click(post.querySelector("[data-testid=op-open]"));
   await screen.findByTestId("op-runner");
-  expect(screen.getByTestId("op-runner")).toHaveTextContent(/runs even with writes off; only PATCH and DELETE wait for the writes switch/);
-  expect(screen.getByTestId("op-runner")).not.toHaveTextContent(/runs only when writes are enabled/);
+  expect(screen.getByTestId("op-runner")).toHaveTextContent(/A write: runs only when writes are enabled on the connection/);
+  expect(screen.getByTestId("op-runner")).not.toHaveTextContent(/runs even with writes off/);
 });
 
-test("the hint is true per method: POST and PUT run with writes off, PATCH and DELETE need the switch, GET is a read", () => {
-  for (const m of ["POST", "PUT"]) {
-    expect(methodHint(m)).toMatch(/runs even with writes off; only PATCH and DELETE wait for the writes switch/);
-    expect(methodHint(m)).not.toMatch(/only when writes are enabled/);
+test("the hint is true per method: POST, PUT, PATCH and DELETE all run only when writes are enabled, GET is a read", () => {
+  for (const m of ["POST", "PUT", "PATCH", "DELETE"]) {
+    expect(methodHint(m)).toMatch(/runs only when writes are enabled on the connection/);
+    expect(methodHint(m)).not.toMatch(/even with writes off/);
   }
-  for (const m of ["PATCH", "DELETE"]) expect(methodHint(m)).toMatch(/runs only when writes are enabled/);
   expect(methodHint("GET")).toMatch(/A read/);
 });
 
@@ -158,7 +157,7 @@ test("Connections: writes are off by default and the switch is shown per connect
   render(<App />);
   go("#/connections");
   const card = await screen.findByTestId("conn-card");
-  expect(card).toHaveTextContent(/off: GET, POST and PUT run; PATCH and DELETE are blocked/);
+  expect(card).toHaveTextContent(/off: GET calls only/);
   expect(card.querySelector('input[type="checkbox"]').checked).toBe(false);
 });
 
@@ -181,8 +180,23 @@ test("Real allowed: pressing the toggle switches mode, the modal follows with RE
   expect(modal).toHaveAttribute("data-mode", "real");
   expect(modal).toHaveTextContent("REAL");
   expect(modal).toHaveTextContent(/Owner-run/);
-  expect(modal).toHaveTextContent(/GET, POST and PUT calls run even with the writes switch off, so a POST or PUT can change that console; only PATCH and DELETE wait for the per-connection switch/);
+  expect(modal).toHaveTextContent(/Writes stay off until you enable them per connection/);
+  expect(modal).not.toHaveTextContent(/even with the writes switch off/);
   expect(localStorage.getItem("pae.mode")).toBeNull();
+});
+
+test("the lists follow the server's `mock` flag: a loopback desktop console is a Real connection, the lab's own mock is Mock", async () => {
+  const desktop = conn({ id: "c2", label: "Desktop console", url: "http://127.0.0.1:8643", mock: false });
+  fakeApi({ conns: [conn(), desktop] });
+  const user = userEvent.setup();
+  render(<App />);
+  go("#/connections");
+  await waitFor(() => expect(screen.getAllByTestId("conn-card").length).toBe(1));
+  expect(screen.getByTestId("conn-card")).toHaveTextContent("Mock console (sample tenant)");
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  await user.selectOptions(screen.getByTestId("mode-select"), "real");
+  await waitFor(() => expect(screen.getByTestId("conn-card")).toHaveTextContent("Desktop console"));
+  expect(screen.getAllByTestId("conn-card").length).toBe(1);
 });
 
 test("a server that starts in Real: no modal until /api/info answers, then REAL", async () => {

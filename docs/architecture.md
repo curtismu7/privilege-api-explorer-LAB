@@ -4,7 +4,7 @@ One Node 26 ESM process (Express) serves the JSON API and the built web app (Rea
 
 ```
 browser  --same-origin-->  server (loopback)  --x-api-key / x-api-secret / x-procyon-session-id-->  Privilege console API
-   ^                          |  writes switch (PATCH, DELETE) + audit
+   ^                          |  write gate + audit
    |                          +-- (Mock) -->  in-process mock console (loopback)
 ```
 
@@ -16,7 +16,7 @@ The same picture is the app's Diagram page (ReactFlow: movable boxes, Simulate, 
 | --- | --- |
 | `app.js` | Routes: connections CRUD, the spec catalog (`/api/spec`), the call proxy (`/api/connections/:id/call`), the connection test, the audit, the mode, the mock helper, static web app. |
 | `spec-catalog.json` | The Privilege console swagger reduced to 447 operations (method, path, service, summary, parameters). Generated from a swagger snapshot; never hand-edited. |
-| `client.js` | The one console call path: builds the request from the spec's path template (encoded values, tenant from the connection), attaches `x-api-key` / `x-api-secret` / a fresh `x-procyon-session-id`, applies the writes switch to PATCH and DELETE (POST and PUT pass), maps the console's 401/403 to `login_required`. |
+| `client.js` | The one console call path: builds the request from the spec's path template (encoded values, tenant from the connection), attaches `x-api-key` / `x-api-secret` / a fresh `x-procyon-session-id`, enforces the write gate (POST, PUT, PATCH and DELETE need the connection's writes switch; GET and HEAD do not), maps the console's 401/403 to `login_required`. |
 | `store.js` | Connections file (mode 600, dir 700). The API secret write-only; `publicView` shows `set`. |
 | `mock.js` | In-process stand-in for the Privilege console API on loopback: imodel-shaped sample tenant for the modelled collections, honest 404/405 for anything else, the same header auth scheme. Illustrative sample, not a recording; write calls change an in-memory sample. |
 | `diagrams.js`, `diagramStudioValidate.js` | Loads `server/diagrams/*.json` (diagram-studio/1) from a fixed name list, validates each with a copy of the studio's validator, and refuses to start on a bad file. Serves them by name. |
@@ -33,7 +33,7 @@ The Explorer result pane shows the HTTP status, elapsed ms, the exact path that 
 
 ## Mock mode
 
-The in-process mock console starts lazily. `GET /api/mock-url` returns its base, the sample tenant id and the mock's accepted credential pair, and the Connections page builds the loopback connection from it. Every other saved connection is Real: `app.js` refuses it (403 `real_refused`) before any request unless the Real guards pass.
+The in-process mock console starts lazily. `GET /api/mock-url` returns its base, the sample tenant id and the mock's accepted credential pair, and the Connections page builds the loopback connection from it. Every other saved connection (a loopback console on another port included) is Real: `app.js` refuses it before any request: 403 `real_refused` unless the Real guards pass, and 409 `mock_mode` while the run mode is Mock.
 
 ## Packaging and integration
 

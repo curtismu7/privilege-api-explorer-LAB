@@ -16,7 +16,7 @@ const CARDS = [
   { id: 'connections', label: 'Connect to a console', description: 'A connection names the console origin, the tenant UUID and the API key/secret pair. The secret is write-only. Mock: the in-process mock console.', group: 'setup', href: '/#/connections', terms: ['privilege-console-api', 'api-key-secret', 'tenant-id'] },
   { id: 'explorer', label: 'Browse the API', description: 'All 447 console operations from the swagger catalog. Search is a substring match — "pi" shows every pi* path; narrow by service or method.', group: 'try-it', href: '/#/explorer', terms: ['swagger-catalog'] },
   { id: 'call', label: 'Run an operation', description: 'Fill the spec\'s parameters, press Call, and the result pane shows the HTTP status, elapsed ms, the exact path and the raw body, in real time.', group: 'try-it', href: '/#/explorer', terms: ['procyon-session-id'] },
-  { id: 'writes', label: 'Read-only by default', description: 'GET, POST and PUT run without the writes switch; only DELETE and PATCH need it. Blocked calls are honest and audited.', group: 'concept', href: '/#/connections', terms: ['read-only-by-default'] },
+  { id: 'writes', label: 'Read-only by default', description: 'GET runs; POST, PUT, PATCH and DELETE all need the writes switch. Blocked calls are honest and audited.', group: 'concept', href: '/#/connections', terms: ['read-only-by-default'] },
   { id: 'audit', label: 'Audit log', description: 'Every call, allowed or blocked, redacted. The API secret is never in it.', group: 'reference', href: '/#/audit', terms: ['audit-log'] },
   { id: 'diagram', label: 'Diagram', description: 'Browser, app, mock and real console. Movable boxes, Simulate, Reset, speed.', group: 'concept', href: '/#/diagram' },
 ];
