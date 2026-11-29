@@ -204,7 +204,7 @@ export function createApp({ env = process.env, lab = labAllowedHosts(env), store
     res.json(op);
   });
 
-  // ---- the call proxy: one operation against one connection, real or mock. Read-only by default; writes gated.
+  // ---- the call proxy: one operation against one connection, real or mock. The writes switch gates PATCH and DELETE only; GET, POST and PUT run without it. This route does not check the run mode.
   app.post('/api/connections/:id/call', h(async (req, res, conn) => {
     const { opId, values, body } = req.body || {};
     const op = OPS_BY_ID.get(String(opId || ''));

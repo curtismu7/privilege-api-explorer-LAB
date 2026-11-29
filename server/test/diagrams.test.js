@@ -40,7 +40,7 @@ test('the data: the read diagram walks the call path, the writes diagram walks t
   assert.deepEqual(i.nodes.map((n) => n.id), ['browser', 'app', 'audit', 'api']);
   assert.equal(w.edges.length, 5); assert.equal(w.steps.length, 5);
   assert.equal(i.edges.length, 6); assert.equal(i.steps.length, 6);
-  assert.ok(i.edges.some((e) => e.label === 'blocked:writes_disabled'));
+  assert.ok(i.edges.some((e) => e.label === 'error · writes_disabled'));
   assert.ok(w.edges.some((e) => e.label.includes('x-api-key') === false && e.label.includes('real')));
   for (const d of [w, i]) for (const st of d.steps) assert.ok(st.edges.every((k) => k < d.edges.length), 'each step walks existing arrows');
 });

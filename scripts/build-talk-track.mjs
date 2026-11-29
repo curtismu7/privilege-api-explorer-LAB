@@ -50,7 +50,7 @@ Press P (or the Present button) for presenter mode: larger text, and the \`Mode:
 
 **Say:** "GET, POST and PUT run without the per-connection switch, so a POST or PUT can change a real console; DELETE and PATCH always need it. A blocked call is a 403 and an audit line. The console's own 401 or 403 — wrong key, scope too small — is passed through and shown as-is."
 
-**Why it matters:** the demo can explore an admin plane without being able to change it by accident.
+**Why it matters:** only PATCH and DELETE wait for the switch, so a POST or PUT can change a real console with it off: say so before you run one against Real.
 
 ## 5. The evidence
 

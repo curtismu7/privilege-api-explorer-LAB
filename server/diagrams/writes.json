@@ -81,7 +81,7 @@
   {
    "source": "app",
    "target": "audit",
-   "label": "blocked:writes_disabled",
+   "label": "error · writes_disabled",
    "handles": [
     "t2",
     "l1"
@@ -134,7 +134,7 @@
   },
   {
    "title": "Blocked, honestly",
-   "what": "For a PATCH or DELETE the gate answers 403 writes_disabled and records the block. The page says how to turn writes on.",
+   "what": "For a PATCH or DELETE the gate answers 403 writes_disabled and the audit records it as an error with the note writes_disabled. The page says how to turn writes on.",
    "edges": [
     2
    ]

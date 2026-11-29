@@ -1,7 +1,7 @@
 // The one Privilege console call path. Every Real API request goes through here: the key/secret header scheme
 // (x-api-key / x-api-secret, plus the required x-procyon-session-id correlation UUID — its value is unvalidated by the
-// console). A failed login (401/403) surfaces as login_required so the UI asks for the credential again. Reads only;
-// a write is refused unless the connection has allowWrites AND the method is in the safe-write set.
+// console). A failed login (401/403) surfaces as login_required so the UI asks for the credential again. The writes
+// switch (allowWrites) gates PATCH and DELETE only: GET, POST and PUT run without it (SAFE_WRITE_METHODS).
 import crypto from 'node:crypto';
 import https from 'node:https';
 import http from 'node:http';

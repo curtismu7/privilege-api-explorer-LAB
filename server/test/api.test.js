@@ -1,6 +1,7 @@
 // The API gate: connections CRUD, the spec catalog, the call proxy, the audit. Runs against the in-process mock console.
 import assert from 'node:assert/strict';
 import test, { after, before } from 'node:test';
+import { createClient } from '../src/client.js';
 import { TENANT, connBody, startApp, withMockUrl } from './helpers.js';
 import { installNetguard } from './netguard.js';
 
@@ -104,20 +105,37 @@ test('call proxy: unknown op, missing required path param, and a wrong-credentia
   assert.equal((await s.call('GET', '/api/audit')).json.entries.some((e) => e.outcome === 'refused'), true, 'the refusal is in the audit');
 });
 
-test('call proxy: writes are gated. DELETE refuses with writes off; POST works with them on', async () => {
+test('call proxy: the writes switch gates DELETE and PATCH only; POST and PUT run with it off, and all four run with it on', async () => {
   const c = (await s.call('POST', '/api/connections', withMockUrl(s))).json;
+  assert.equal(c.allowWrites, false, 'writes are off by default');
   const spec = (await s.call('GET', '/api/spec?q=users')).json;
   const del = spec.operations.find((o) => o.method === 'DELETE' && o.path.endsWith('/v1/users/{ObjectMeta.Namespace}/{ObjectMeta.Name}'));
+  const put = spec.operations.find((o) => o.method === 'PUT' && o.path.endsWith('/v1/users/{ObjectMeta.Namespace}/{ObjectMeta.Name}'));
   const post = spec.operations.find((o) => o.method === 'POST' && o.path === '/api/{ObjectMeta.Tenant}/v1/users');
-  const off = await s.call('POST', `/api/connections/${c.id}/call`, { opId: del.id, values: { 'ObjectMeta.Namespace': 'default', 'ObjectMeta.Name': 'users-sample-1' } });
+  const id = { 'ObjectMeta.Namespace': 'default', 'ObjectMeta.Name': 'explorer-made' };
+  const run = (op, values = {}, body) => s.call('POST', `/api/connections/${c.id}/call`, { opId: op.id, values, body });
+  const user = { ObjectMeta: { Name: 'explorer-made' }, Spec: { FullName: 'Explorer Made' } };
+  // Writes OFF: POST and PUT go through (they can change a real console); DELETE is refused.
+  const created = await run(post, {}, user);
+  assert.equal(created.status, 200, created.text);
+  assert.equal(created.json.status, 201, 'POST ran with writes off: the mock created the record');
+  const replaced = await run(put, id, { ...user, Spec: { FullName: 'Explorer Replaced' } });
+  assert.equal(replaced.status, 200, `PUT ran with writes off: ${replaced.text}`);
+  const off = await run(del, id);
   assert.equal(off.status, 403);
   assert.equal(off.json.error, 'writes_disabled');
+  const audited = (await s.call('GET', '/api/audit')).json.entries.find((e) => e.op === del.opId && e.note === 'writes_disabled');
+  assert.equal(audited?.outcome, 'error', 'a refused write is audited as an error with the note writes_disabled');
+  // PATCH: the catalog has no PATCH operation, so it cannot be reached through /call; the client refuses it directly.
+  const patchOff = await createClient()({ ...c, apiKey: 'k', apiSecret: 's', url: s.mock.base, allowWrites: false }, { method: 'PATCH', path: '/api/x/v1/users/default/a', body: {} }).catch((e) => e);
+  assert.equal(patchOff.code, 'writes_disabled', 'PATCH is refused with writes off');
+  // Writes ON: all four run.
   assert.equal((await s.call('POST', `/api/connections/${c.id}/settings`, { allowWrites: true })).status, 200);
-  const created = await s.call('POST', `/api/connections/${c.id}/call`, { opId: post.id, values: {}, body: { ObjectMeta: { Name: 'explorer-made' }, Spec: { FullName: 'Explorer Made' } } });
-  assert.equal(created.status, 200, created.text);
-  assert.equal(created.json.status, 201, 'the mock created the record');
-  const gone = await s.call('POST', `/api/connections/${c.id}/call`, { opId: del.id, values: { 'ObjectMeta.Namespace': 'default', 'ObjectMeta.Name': 'explorer-made' } });
-  assert.equal(gone.json.status, 200);
+  assert.equal((await run(post, {}, { ...user, ObjectMeta: { Name: 'explorer-two' } })).json.status, 201);
+  assert.equal((await run(put, id, user)).status, 200);
+  assert.equal((await run(del, id)).json.status, 200, 'DELETE ran with writes on');
+  const patchOn = await createClient()({ ...c, apiKey: 'demo-key-1111', apiSecret: 'demo-secret-2222', url: s.mock.base, allowWrites: true }, { method: 'PATCH', path: `/api/${TENANT}/v1/users/default/explorer-two`, body: {} }).catch((e) => e);
+  assert.equal(typeof patchOn.status, 'number', 'PATCH is not refused by the switch with writes on: the console answered');
 });
 
 test('connection test: the probe proves the credential against the mock, and the audit keeps every call', async () => {

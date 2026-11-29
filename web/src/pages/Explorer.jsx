@@ -8,6 +8,15 @@ const METHODS = ["GET", "POST", "PUT", "DELETE", "PATCH"];
 // The keys a reader looks for in a console response (the mock and the real console share the imodel shape: ObjectMeta + Spec).
 const RESULT_HOT = ["Kind", "State"];
 
+// The per-operation hint says what the writes switch does for this method. The server gates PATCH and DELETE only
+// (SAFE_WRITE_METHODS in server/src/client.js): POST and PUT run with the switch off.
+export function methodHint(method) {
+  if (method === "GET") return "A read: runs whenever the connection exists.";
+  if (method === "DELETE") return "Destructive: runs only when writes are enabled on the connection.";
+  if (method === "PATCH") return "A write: runs only when writes are enabled on the connection.";
+  return "A write: runs even with writes off; only PATCH and DELETE wait for the writes switch.";
+}
+
 function MethodBadge({ m }) {
   return <span className={`badge badge--${classOf({ method: m })}`} data-testid={`method-${m}`}>{m}</span>;
 }
@@ -85,7 +94,7 @@ function OpCard({ op, values, setValues, body, setBody, bodyErr, setBodyErr, bus
           <div className="row wrap">
             <button type="button" className="primary" onClick={() => run(op)} disabled={running} data-testid="call">{running ? "Calling…" : `Run ${op.method}`}</button>
           </div>
-          <p className="hint">{op.method === "GET" ? "A read: runs whenever the connection exists." : op.method === "DELETE" ? "Destructive: runs only when writes are enabled on the connection." : "A write: runs only when writes are enabled on the connection."}</p>
+          <p className="hint">{methodHint(op.method)}</p>
           {result && <Result result={result} />}
         </div>
       )}

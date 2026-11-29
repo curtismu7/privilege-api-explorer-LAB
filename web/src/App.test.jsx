@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import React from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App.jsx";
-import { Result } from "./pages/Explorer.jsx";
+import { Result, methodHint } from "./pages/Explorer.jsx";
 import { setJsonView } from "./components/JsonPane.jsx";
 import { conn, fakeApi, REAL_OK, REAL_REFUSED } from "./test-helpers.js";
 
@@ -120,6 +120,27 @@ test("a destructive operation warns that writes must be enabled", async () => {
   await user.click(del.querySelector("[data-testid=op-open]"));
   await screen.findByTestId("op-runner");
   expect(screen.getByTestId("op-runner")).toHaveTextContent(/runs only when writes are enabled/);
+});
+
+test("a POST operation says it runs even with writes off, not that it waits for the switch", async () => {
+  fakeApi();
+  const user = userEvent.setup();
+  render(<App />);
+  await waitFor(() => expect(screen.getAllByTestId("op-card").length).toBe(4));
+  const post = screen.getAllByTestId("op-card").find((c) => c.textContent.includes("POST"));
+  await user.click(post.querySelector("[data-testid=op-open]"));
+  await screen.findByTestId("op-runner");
+  expect(screen.getByTestId("op-runner")).toHaveTextContent(/runs even with writes off; only PATCH and DELETE wait for the writes switch/);
+  expect(screen.getByTestId("op-runner")).not.toHaveTextContent(/runs only when writes are enabled/);
+});
+
+test("the hint is true per method: POST and PUT run with writes off, PATCH and DELETE need the switch, GET is a read", () => {
+  for (const m of ["POST", "PUT"]) {
+    expect(methodHint(m)).toMatch(/runs even with writes off; only PATCH and DELETE wait for the writes switch/);
+    expect(methodHint(m)).not.toMatch(/only when writes are enabled/);
+  }
+  for (const m of ["PATCH", "DELETE"]) expect(methodHint(m)).toMatch(/runs only when writes are enabled/);
+  expect(methodHint("GET")).toMatch(/A read/);
 });
 
 test("Connections: the mock demo button creates a loopback connection and the test shows the credential check", async () => {
