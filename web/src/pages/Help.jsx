@@ -64,8 +64,8 @@ export default function Help() {
             tenant, press <strong>Call</strong>.
           </li>
           <li>
-            <strong>Writes stay off</strong> until you enable them per connection on the Connections page. DELETE and
-            PATCH always need the switch. In Mock mode nothing is real anyway; in Real mode a write acts on the
+            <strong>PATCH and DELETE stay blocked</strong> until you enable writes per connection on the Connections page;
+            GET, POST and PUT run without the switch. In Mock mode nothing is real anyway; in Real mode a write acts on the
             actual tenant.
           </li>
         </ol>

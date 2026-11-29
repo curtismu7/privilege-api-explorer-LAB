@@ -7,8 +7,8 @@ export default function WritesNotice({ mode, conn }) {
   return (
     <div data-testid="writes-notice">
       {conn.allowWrites
-        ? <p className="notice" data-state="bad" role="alert"><strong>WRITES ARE ENABLED</strong> for {conn.label}. Write and destructive calls can run{mode === "real" ? ", on the real console" : " (against the in-memory sample tenant)"}.</p>
-        : <p className="notice" data-state="ok" role="status">Writes are off. Read calls (GET) run; write and destructive calls are blocked.</p>}
+        ? <p className="notice" data-state="bad" role="alert"><strong>WRITES ARE ENABLED</strong> for {conn.label}. PATCH and DELETE calls can run too{mode === "real" ? ", on the real console" : " (against the in-memory sample tenant)"}.</p>
+        : <p className="notice" data-state="ok" role="status">The writes switch is off. GET, POST and PUT calls still run; PATCH and DELETE calls are blocked.</p>}
     </div>
   );
 }

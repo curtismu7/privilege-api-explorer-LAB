@@ -22,7 +22,7 @@ test("skip link, nav and modal: Mock is the default, the modal says what is simu
   expect(modal).toHaveTextContent(/Nothing leaves this machine/);
   expect(screen.queryByTestId("banner")).toBeNull();
   expect(document.querySelector("main > .banner, [data-testid=banner] .banner")).toBeNull();
-  await waitFor(() => expect(screen.getByTestId("writes-notice")).toHaveTextContent(/Writes are off/));
+  await waitFor(() => expect(screen.getByTestId("writes-notice")).toHaveTextContent(/The writes switch is off. GET, POST and PUT calls still run; PATCH and DELETE calls are blocked/));
   await userEvent.setup().click(screen.getByTestId("mode-modal-ok"));
   expect(screen.queryByTestId("mode-modal")).toBeNull();
   expect(screen.getByTestId("mode")).toHaveTextContent("Mode: mock");
@@ -137,7 +137,7 @@ test("Connections: writes are off by default and the switch is shown per connect
   render(<App />);
   go("#/connections");
   const card = await screen.findByTestId("conn-card");
-  expect(card).toHaveTextContent(/off: GET calls only/);
+  expect(card).toHaveTextContent(/off: GET, POST and PUT run; PATCH and DELETE are blocked/);
   expect(card.querySelector('input[type="checkbox"]').checked).toBe(false);
 });
 
@@ -160,20 +160,30 @@ test("Real allowed: pressing the toggle switches mode, the modal follows with RE
   expect(modal).toHaveAttribute("data-mode", "real");
   expect(modal).toHaveTextContent("REAL");
   expect(modal).toHaveTextContent(/Owner-run/);
-  expect(modal).toHaveTextContent(/Writes stay off until you enable them per connection/);
+  expect(modal).toHaveTextContent(/GET, POST and PUT calls run even with the writes switch off, so a POST or PUT can change that console; only PATCH and DELETE wait for the per-connection switch/);
   expect(localStorage.getItem("pae.mode")).toBeNull();
 });
 
-test("a server that starts in Real: the modal says MOCK until /api/info answers, then REAL, which is not blocked by the earlier MOCK", async () => {
+test("a server that starts in Real: no modal until /api/info answers, then REAL", async () => {
   let release;
   const held = new Promise((r) => { release = r; });
   fakeApi({ handlers: { "GET /api/info": (_b, _s, json) => held.then(() => json(200, { mode: "real", source: "real", modes: ["mock", "real"], real: REAL_OK })) } });
   render(<App />);
-  expect(await screen.findByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
+  await screen.findByTestId("mode");
+  expect(screen.queryByTestId("mode-modal")).toBeNull(); // the mode is not known yet: no wrong MOCK
   release();
   await waitFor(() => expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "real"));
   expect(screen.getByTestId("mode-modal")).toHaveTextContent("REAL");
   expect(screen.getByTestId("mode")).toHaveTextContent("Mode: real");
+});
+
+test("when /api/info fails the mode is not known: no modal at all, and Real stays refused", async () => {
+  fakeApi({ handlers: { "GET /api/info": (_b, _s, json) => json(500, { error: "internal_error" }) } });
+  render(<App />);
+  await screen.findByTestId("mode");
+  await waitFor(() => expect(screen.getByTestId("mode-select").querySelector('option[value="real"]').disabled).toBe(true));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.queryByTestId("mode-modal")).toBeNull();
 });
 
 test("Audit: entries render as text rows", async () => {

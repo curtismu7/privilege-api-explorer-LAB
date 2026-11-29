@@ -18,7 +18,7 @@ const VERSION = (() => { try { return JSON.parse(fs.readFileSync(new URL("../../
 
 const MODE_LINES = {
   mock: "An in-process mock of the Privilege console API answers on this machine, and the sample tenant is illustrative, not a recording. Nothing leaves this machine, and write calls change only that in-memory sample.",
-  real: "Owner-run: calls go to the console origin of the connection you use, with your saved API key and secret, and act on it. Writes stay off until you enable them per connection.",
+  real: "Owner-run: calls go to the console origin of the connection you use, with your saved API key and secret, and act on it. GET, POST and PUT calls run even with the writes switch off, so a POST or PUT can change that console; only PATCH and DELETE wait for the per-connection switch.",
 };
 const NAV = [["explorer", "Explorer"], ["connections", "Connections"], ["audit", "Audit"], ["diagram", "Diagram"]];
 const store = {
@@ -53,6 +53,7 @@ function Shell() {
   const [theme, setTheme] = useState(() => store.get("pae.theme") || "system");
   const [info, setInfo] = useState(null); // GET /api/info; null = not known yet
   const [mode, setModeState] = useState("mock");
+  const [modeKnown, setModeKnown] = useState(false); // the server has answered /api/info (or a mode switch): until then the modal shows nothing
   const [refusal, setRefusal] = useState("");
   const [epoch, setEpoch] = useState(0); // bumped by Reset: remounts the page, so the form fields start over
   const say = useCallback((m) => setMsg(m), []);
@@ -67,7 +68,7 @@ function Shell() {
     }
     const r = await api.post("/api/mode", { source: m });
     if (!r.ok) { setRefusal(r.json?.message || "The mode switch was refused."); return; }
-    setRefusal(""); setModeState(m);
+    setRefusal(""); setModeState(m); setModeKnown(true);
   };
 
   useEffect(() => {
@@ -75,6 +76,7 @@ function Shell() {
       const i = r.ok ? r.json : { real: { available: false, failed: ["unreachable"], needs: [] } };
       setInfo(i);
       if (r.ok && i.source === "real") setModeState("real"); // the server's mode wins on load
+      if (r.ok) setModeKnown(true);
     });
   }, []);
   useEffect(() => { const f = () => setRoute(parseHash()); window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);
@@ -159,7 +161,7 @@ function Shell() {
         <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={talkSteps} />
 
       </main>
-      <ModeModal mode={mode} lines={MODE_LINES} storageKey="pae-mode" />
+      <ModeModal mode={modeKnown ? mode : null} lines={MODE_LINES} storageKey="pae-mode" />
       <p className="visually-hidden" role="status" aria-live="polite" data-testid="live">{msg}</p>
       <footer className="foot">No accounts here: this app runs on your machine and holds your connections. The Privilege console's own refusals (401/403) are shown as-is; claims are marked UNVERIFIED where we have not verified them (docs/references.md).</footer>
     </>
