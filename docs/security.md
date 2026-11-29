@@ -26,7 +26,7 @@ Browser → this app's server (Express, loopback by default) → the Privilege c
 
 ## The call gate
 
-- Read-only by default: GET runs; POST/PUT need `allowWrites` on the connection; DELETE and PATCH always need it. A blocked call is 403 `writes_disabled` and audited (`server/test/api.test.js :: call proxy: writes are gated. DELETE refuses with writes off; POST works with them on`).
+- The writes switch gates PATCH and DELETE only: GET, POST and PUT run without `allowWrites` (a POST or PUT can change a real console); DELETE and PATCH always need it. A blocked call is 403 `writes_disabled` and audited (`server/test/api.test.js :: call proxy: writes are gated. DELETE refuses with writes off; POST works with them on`).
 - The operation id must name a catalog operation; the request path is built from the spec's own path template with encoded values, never from raw user text (`server/test/api.test.js :: call proxy: unknown op, missing required path param, and a wrong-credential refusal are honest`).
 - The console's own refusals (401/403) surface as `login_required` and land in the audit, redacted (`server/test/api.test.js :: connection test: the probe proves the credential against the mock, and the audit keeps every call`).
 

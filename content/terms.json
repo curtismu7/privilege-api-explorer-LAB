@@ -1,7 +1,7 @@
 [
   {
     "id": "privilege-console-api",
-    "definition": "The REST API of PingOne Privilege's console, under /api/{tenant}/v1. This app renders all 447 operations from the console's own swagger and runs them read-only by default.",
+    "definition": "The REST API of PingOne Privilege's console, under /api/{tenant}/v1. This app renders all 447 operations from the console's own swagger and runs them; only PATCH and DELETE wait for the per-connection writes switch.",
     "term": "Privilege console API"
   },
   {
@@ -26,7 +26,7 @@
   },
   {
     "id": "read-only-by-default",
-    "definition": "GET calls run; POST and PUT need the per-connection writes switch; DELETE and PATCH always need it. A blocked call is answered 403 writes_disabled and audited.",
+    "definition": "GET, POST and PUT calls run without the per-connection writes switch, and a POST or PUT can change a real console; PATCH and DELETE always need it. A blocked call is answered 403 writes_disabled and audited.",
     "term": "Read-only by default"
   },
   {

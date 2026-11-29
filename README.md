@@ -1,6 +1,6 @@
 # Privilege API Explorer LAB
 
-A standalone app that signs in to a PingOne Privilege console with a user API key and secret, then browses **all 447 console API operations** from the swagger catalog — substring search ("pi" shows every `pi*` path), service and method filters — and runs each one live with real-time status, timing and response. Read-only by default. Mock by default; Real is owner-run.
+A standalone app that signs in to a PingOne Privilege console with a user API key and secret, then browses **all 447 console API operations** from the swagger catalog — substring search ("pi" shows every `pi*` path), service and method filters — and runs each one live with real-time status, timing and response. GET, POST and PUT run without the writes switch (only PATCH and DELETE need it). Mock by default; Real is owner-run.
 
 Tier: Tester
 Repo: https://github.com/curtismu7/privilege-api-explorer-LAB
@@ -12,7 +12,7 @@ Catalog: D131
 
 **Mock mode (the default, and the only mode that runs with no setup).** The mock console talks to an in-process mock of the Privilege console API on this machine (loopback only). The sample tenant is an illustrative sample, not a recording: imodel-shaped users, applications, policies and agent keys, with the key collections modelled. Write calls change only that in-memory sample. Nothing leaves this machine: a netguard refuses every non-loopback socket, DNS lookup, fetch and UDP send, and a test asserts zero attempts over a whole Mock session. The MOCK pop-up says the same.
 
-**Real mode (owner-run).** The saved connection talks to the real Privilege console origin you name, with your saved API key and secret (`x-api-key` / `x-api-secret` + a fresh `x-procyon-session-id` per call), and acts on it. Writes are off per connection; DELETE and PATCH always need the switch. Real is refused until the owner sets `PRIVILEGE_EXPLORER_MODE=real` (see "Settings"), and even then the netguard lets a connection reach only its own console origin. The console's own refusals (401 wrong credential, 403 scope too small, 500 operation not allowed) are passed through and shown as-is.
+**Real mode (owner-run).** The saved connection talks to the real Privilege console origin you name, with your saved API key and secret (`x-api-key` / `x-api-secret` + a fresh `x-procyon-session-id` per call), and acts on it. The per-connection writes switch is off by default, but it gates only PATCH and DELETE: GET, POST and PUT run without it, so a POST or PUT can change that console. Real is refused until the owner sets `PRIVILEGE_EXPLORER_MODE=real` (see "Settings"), and even then the netguard lets a connection reach only its own console origin. The console's own refusals (401 wrong credential, 403 scope too small, 500 operation not allowed) are passed through and shown as-is.
 
 The API catalog is the Privilege console's own swagger (`imodel.swagger.json`, Swagger 2.0 snapshot) reduced to 447 operations across 92 services. The `appusertoken` JWT flow (encrypted credentials via a Go helper) is **not** implemented: the encryption scheme is undocumented and the helper was not available. If Ping publishes it, the JWT flow can be added beside the key/secret scheme.
 
