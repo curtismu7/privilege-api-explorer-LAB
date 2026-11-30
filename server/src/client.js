@@ -1,12 +1,12 @@
 // The one Privilege console call path. Every Real API request goes through here: the key/secret header scheme
 // (x-api-key / x-api-secret, plus the required x-procyon-session-id correlation UUID — its value is unvalidated by the
-// console). A failed login (401/403) surfaces as login_required so the UI asks for the credential again. Reads only;
-// a write is refused unless the connection has allowWrites AND the method is in the safe-write set.
+// console). A failed login (401/403) surfaces as login_required so the UI asks for the credential again. Reads only
+// unless the connection's writes switch (allowWrites) is on: POST, PUT, PATCH and DELETE all need it; GET and HEAD do not.
 import crypto from 'node:crypto';
 import https from 'node:https';
 import http from 'node:http';
 
-const SAFE_WRITE_METHODS = new Set(['POST', 'PUT']);
+const READ_METHODS = new Set(['GET', 'HEAD']); // the only methods that run with the writes switch off
 export const CLASS_BY_METHOD = { GET: 'read', POST: 'write', PUT: 'write', DELETE: 'destructive', PATCH: 'write' };
 
 // Fill path + query parameters from typed values. Path params are substituted; everything else becomes a query string.
@@ -61,7 +61,7 @@ function send({ url, method, headers, body, insecure, timeoutMs = 30_000 }) {
 export function createClient({ fetchImpl = fetch } = {}) {
   // fetchImpl kept for signature compatibility with tests that stub it; the insecure path always uses node:https.
   return async function callPrivilege(conn, { method, path, body }) {
-    if (method !== 'GET' && !SAFE_WRITE_METHODS.has(method) && !conn.allowWrites) {
+    if (!READ_METHODS.has(method) && !conn.allowWrites) {
       const e = new Error('writes are off for this connection: enable them in the connection settings before a destructive or write call');
       e.code = 'writes_disabled'; throw e;
     }

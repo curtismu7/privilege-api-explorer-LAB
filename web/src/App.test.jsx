@@ -3,23 +3,28 @@ import userEvent from "@testing-library/user-event";
 import React from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App.jsx";
-import { Result } from "./pages/Explorer.jsx";
+import { Result, methodHint } from "./pages/Explorer.jsx";
 import { setJsonView } from "./components/JsonPane.jsx";
-import { conn, fakeApi, REAL_REFUSED } from "./test-helpers.js";
+import { conn, fakeApi, REAL_OK, REAL_REFUSED } from "./test-helpers.js";
 
-beforeEach(() => { setJsonView("form"); window.location.hash = ""; try { localStorage.clear(); } catch { /* none */ } delete document.documentElement.dataset.present; });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+beforeEach(() => { setJsonView("form"); try { sessionStorage.clear(); } catch { /* none */ } window.location.hash = ""; try { localStorage.clear(); } catch { /* none */ } delete document.documentElement.dataset.present; });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); try { sessionStorage.clear(); } catch { /* none */ } });
 const go = (h) => { window.location.hash = h; window.dispatchEvent(new HashChangeEvent("hashchange")); };
 
-test("skip link, nav and banner: Mock is the default, the banner says what is simulated", async () => {
+test("skip link, nav and modal: Mock is the default, the modal says what is simulated, and the old banner is gone", async () => {
   fakeApi();
   render(<App />);
   expect(screen.getByText("Skip to content")).toHaveAttribute("href", "#main");
-  const banner = await screen.findByTestId("banner");
-  await waitFor(() => expect(within(banner).getByText(/^MOCK mode, simulated/)).toBeInTheDocument());
-  expect(banner).toHaveTextContent(/not a recording/);
-  expect(banner).toHaveTextContent(/Nothing leaves this machine/);
-  expect(banner).toHaveTextContent(/Writes are off/);
+  const modal = await screen.findByTestId("mode-modal");
+  expect(modal).toHaveAttribute("data-mode", "mock");
+  expect(modal).toHaveTextContent("MOCK");
+  expect(modal).toHaveTextContent(/not a recording/);
+  expect(modal).toHaveTextContent(/Nothing leaves this machine/);
+  expect(screen.queryByTestId("banner")).toBeNull();
+  expect(document.querySelector("main > .banner, [data-testid=banner] .banner")).toBeNull();
+  await waitFor(() => expect(screen.getByTestId("writes-notice")).toHaveTextContent(/Writes are off. Read calls \(GET\) run; write and destructive calls are blocked/));
+  await userEvent.setup().click(screen.getByTestId("mode-modal-ok"));
+  expect(screen.queryByTestId("mode-modal")).toBeNull();
   expect(screen.getByTestId("mode")).toHaveTextContent("Mode: mock");
   for (const label of ["Explorer", "Connections", "Audit", "Diagram"]) expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
 });
@@ -117,6 +122,26 @@ test("a destructive operation warns that writes must be enabled", async () => {
   expect(screen.getByTestId("op-runner")).toHaveTextContent(/runs only when writes are enabled/);
 });
 
+test("a POST operation says it runs only when writes are enabled, like PATCH and DELETE", async () => {
+  fakeApi();
+  const user = userEvent.setup();
+  render(<App />);
+  await waitFor(() => expect(screen.getAllByTestId("op-card").length).toBe(4));
+  const post = screen.getAllByTestId("op-card").find((c) => c.textContent.includes("POST"));
+  await user.click(post.querySelector("[data-testid=op-open]"));
+  await screen.findByTestId("op-runner");
+  expect(screen.getByTestId("op-runner")).toHaveTextContent(/A write: runs only when writes are enabled on the connection/);
+  expect(screen.getByTestId("op-runner")).not.toHaveTextContent(/runs even with writes off/);
+});
+
+test("the hint is true per method: POST, PUT, PATCH and DELETE all run only when writes are enabled, GET is a read", () => {
+  for (const m of ["POST", "PUT", "PATCH", "DELETE"]) {
+    expect(methodHint(m)).toMatch(/runs only when writes are enabled on the connection/);
+    expect(methodHint(m)).not.toMatch(/even with writes off/);
+  }
+  expect(methodHint("GET")).toMatch(/A read/);
+});
+
 test("Connections: the mock demo button creates a loopback connection and the test shows the credential check", async () => {
   const state = fakeApi({ conns: [] });
   const user = userEvent.setup();
@@ -143,16 +168,57 @@ test("Real refused: the toggle is disabled with the server's reason and the page
   expect(screen.getByTestId("mode")).toHaveTextContent("Mode: mock");
 });
 
-test("Real allowed: pressing the toggle switches mode, the banner follows, and nothing about the mode is stored", async () => {
+test("Real allowed: pressing the toggle switches mode, the modal follows with REAL, and nothing about the mode is stored", async () => {
   fakeApi({ conns: [conn()] });
   const user = userEvent.setup();
   render(<App />);
   await waitFor(() => expect(screen.getByTestId("mode-select").querySelector('option[value="real"]').disabled).toBe(false));
+  await user.click(await screen.findByTestId("mode-modal-ok")); // the MOCK modal, dismissed
   await user.selectOptions(screen.getByTestId("mode-select"), "real");
   expect(screen.getByTestId("mode")).toHaveTextContent("Mode: real");
-  const banner = screen.getByTestId("banner");
-  await waitFor(() => expect(within(banner).getByText(/^REAL mode, owner-run/)).toBeInTheDocument());
+  const modal = await screen.findByTestId("mode-modal");
+  expect(modal).toHaveAttribute("data-mode", "real");
+  expect(modal).toHaveTextContent("REAL");
+  expect(modal).toHaveTextContent(/Owner-run/);
+  expect(modal).toHaveTextContent(/Writes stay off until you enable them per connection/);
+  expect(modal).not.toHaveTextContent(/even with the writes switch off/);
   expect(localStorage.getItem("pae.mode")).toBeNull();
+});
+
+test("the lists follow the server's `mock` flag: a loopback desktop console is a Real connection, the lab's own mock is Mock", async () => {
+  const desktop = conn({ id: "c2", label: "Desktop console", url: "http://127.0.0.1:8643", mock: false });
+  fakeApi({ conns: [conn(), desktop] });
+  const user = userEvent.setup();
+  render(<App />);
+  go("#/connections");
+  await waitFor(() => expect(screen.getAllByTestId("conn-card").length).toBe(1));
+  expect(screen.getByTestId("conn-card")).toHaveTextContent("Mock console (sample tenant)");
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  await user.selectOptions(screen.getByTestId("mode-select"), "real");
+  await waitFor(() => expect(screen.getByTestId("conn-card")).toHaveTextContent("Desktop console"));
+  expect(screen.getAllByTestId("conn-card").length).toBe(1);
+});
+
+test("a server that starts in Real: no modal until /api/info answers, then REAL", async () => {
+  let release;
+  const held = new Promise((r) => { release = r; });
+  fakeApi({ handlers: { "GET /api/info": (_b, _s, json) => held.then(() => json(200, { mode: "real", source: "real", modes: ["mock", "real"], real: REAL_OK })) } });
+  render(<App />);
+  await screen.findByTestId("mode");
+  expect(screen.queryByTestId("mode-modal")).toBeNull(); // the mode is not known yet: no wrong MOCK
+  release();
+  await waitFor(() => expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "real"));
+  expect(screen.getByTestId("mode-modal")).toHaveTextContent("REAL");
+  expect(screen.getByTestId("mode")).toHaveTextContent("Mode: real");
+});
+
+test("when /api/info fails the mode is not known: no modal at all, and Real stays refused", async () => {
+  fakeApi({ handlers: { "GET /api/info": (_b, _s, json) => json(500, { error: "internal_error" }) } });
+  render(<App />);
+  await screen.findByTestId("mode");
+  await waitFor(() => expect(screen.getByTestId("mode-select").querySelector('option[value="real"]').disabled).toBe(true));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.queryByTestId("mode-modal")).toBeNull();
 });
 
 test("Audit: entries render as text rows", async () => {
@@ -170,7 +236,8 @@ test("Reset from the header calls the server and says what was kept", async () =
   const state = fakeApi({ conns: [conn()] });
   const user = userEvent.setup();
   render(<App />);
-  await screen.findByTestId("banner");
+  await screen.findByTestId("writes-notice");
+  await user.click(screen.getByTestId("mode-modal-ok"));
   await user.click(screen.getByTestId("reset"));
   await waitFor(() => expect(state.calls.some((c) => c.url === "/api/reset")).toBe(true));
   await waitFor(() => expect(screen.getByTestId("live")).toHaveTextContent(/Saved connections kept/));

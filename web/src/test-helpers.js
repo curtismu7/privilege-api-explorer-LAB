@@ -7,7 +7,7 @@ import { vi } from "vitest";
 const DIAGRAMS = Object.fromEntries(["read", "writes"].map((n) => [n, JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "server", "diagrams", `${n}.json`), "utf8"))]));
 
 export const TENANT = "11111111-2222-4333-8444-555555555555"; // placeholder, not a tenant
-export const conn = (o = {}) => ({ id: "c1", kind: "privilege", label: "Mock console (sample tenant)", url: "http://127.0.0.1:9000", tenant: TENANT, apiKey: "demo-key-1111", apiSecret: "set", allowWrites: false, ...o });
+export const conn = (o = {}) => ({ id: "c1", kind: "privilege", label: "Mock console (sample tenant)", url: "http://127.0.0.1:9000", tenant: TENANT, apiKey: "demo-key-1111", apiSecret: "set", allowWrites: false, mock: true, ...o }); // `mock`: the server says this is the lab's own mock console
 
 export const OPS = [
   { id: "op-1", method: "GET", path: "/api/{ObjectMeta.Tenant}/v1/users", tag: "UserService", summary: "List users", params: [{ name: "ObjectMeta.Tenant", in: "path", required: true, type: "string" }, { name: "ObjectMeta.Namespace", in: "query", required: false, type: "string" }] },
@@ -36,7 +36,7 @@ export function fakeApi({ conns = [conn()], audit = [], handlers = {}, real = RE
         serverMode = body.source; return json(200, { source: serverMode, realAvailable: real.available, realReason: null });
       case "POST /api/reset": return json(200, { ok: true, cleared: ["audit history", "mock tenant"], kept: ["connections"] });
       case "GET /api/connections": return json(200, { connections: state.conns });
-      case "POST /api/connections": { const c = conn({ id: "c2", ...body, apiSecret: body.apiSecret ? "set" : undefined, allowWrites: false }); state.conns.push(c); return json(201, c); }
+      case "POST /api/connections": { const c = conn({ id: "c2", ...body, apiSecret: body.apiSecret ? "set" : undefined, allowWrites: false, mock: body.url === "http://127.0.0.1:9000" }); state.conns.push(c); return json(201, c); }
       case "GET /api/mock-url": return json(200, { base: "http://127.0.0.1:9000", tenant: TENANT, apiKey: "demo-key-1111", apiSecret: "demo-secret-2222", fixture: "illustrative sample, not a recording" });
       case "POST /api/connections/:id/test": return json(200, { ok: true, status: 200, ms: 12, probed: `/api/${TENANT}/v1/users?ObjectMeta.Namespace=default` });
       case "POST /api/connections/:id/settings": state.conns[0].allowWrites = body.allowWrites; return json(200, state.conns[0]);

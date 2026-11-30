@@ -9,6 +9,15 @@ import catalog from './spec-catalog.json' with { type: 'json' };
 
 export const FIXTURE_LABEL = 'illustrative sample, not a recording';
 const TENANT = '11111111-2222-4333-8444-555555555555'; // a placeholder, not a tenant
+// What "Add mock console connection" saves (the label is set by web/src/pages/Connections.jsx, the pair by GET /api/mock-url).
+// A connection saved before the `mock: true` flag existed is recognised by this whole identity (see isLegacyMockRecord).
+export const MOCK_PRESET = { label: 'Mock console (sample tenant)', apiKey: 'demo-key-1111', apiSecret: 'demo-secret-2222' };
+export const isLegacyMockRecord = (c) => {
+  if (!c || c.mock !== undefined || c.kind !== 'privilege') return false;
+  let u; try { u = new URL(c.url); } catch { return false; }
+  return u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost')
+    && c.label === MOCK_PRESET.label && c.tenant === TENANT && c.apiKey === MOCK_PRESET.apiKey && c.apiSecret === MOCK_PRESET.apiSecret;
+};
 
 // Collection name -> { kind, listField, sample }
 const COLLECTIONS = {

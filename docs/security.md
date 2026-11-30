@@ -22,11 +22,12 @@ Browser → this app's server (Express, loopback by default) → the Privilege c
 ## Modes
 
 - **Mock is the default; Real is an owner opt-in.** Real is refused (403 `real_refused`) unless `PRIVILEGE_EXPLORER_MODE=real` and the bind is loopback; a bare `MODE` is never read (`server/test/mode.test.js :: the guards: Real needs the owner opt-in and a loopback bind (or the container opt-in)`, `server/test/mode.test.js :: modeFrom: mock by default, real only when asked, anything else is an error, a bare MODE is ignored`).
+- **The Mock guarantee is server-enforced.** In Mock, `/call` and `/test` answer 409 `mock_mode` for every connection except the lab's own mock origin, before any netguard permit or network access (`server/test/runtimeguard.test.js :: the Mock guarantee is server-enforced: in Mock /call and /test refuse every connection but the built-in mock (409 mock_mode) before any permit or network access; in Real they work`). A loopback console on another port (a local desktop console typed as `https://127.0.0.1:<port>`) is Real, not Mock, so it also needs the owner opt-in (`server/test/runtimeguard.test.js :: a loopback console on another port is Real: it does not bypass the Real opt-in (403 real_refused, nothing reached)`).
 - In Mock mode only loopback-mock connections can be saved; in Real mode the guards must pass (`server/test/mode.test.js :: with Real refused: only a loopback-mock connection can be created; a real origin is refused before anything is stored`).
 
 ## The call gate
 
-- Read-only by default: GET runs; POST/PUT need `allowWrites` on the connection; DELETE and PATCH always need it. A blocked call is 403 `writes_disabled` and audited (`server/test/api.test.js :: call proxy: writes are gated. DELETE refuses with writes off; POST works with them on`).
+- Read-only by default: GET (and HEAD) run; POST, PUT, PATCH and DELETE all need `allowWrites` on the connection. A blocked call is 403 `writes_disabled` and audited (`server/test/api.test.js :: call proxy: with writes off POST, PUT, PATCH and DELETE are refused 403 writes_disabled and audited; with writes on all four run`). No catalog operation is exempt: the catalog does not mark any POST as a read.
 - The operation id must name a catalog operation; the request path is built from the spec's own path template with encoded values, never from raw user text (`server/test/api.test.js :: call proxy: unknown op, missing required path param, and a wrong-credential refusal are honest`).
 - The console's own refusals (401/403) surface as `login_required` and land in the audit, redacted (`server/test/api.test.js :: connection test: the probe proves the credential against the mock, and the audit keeps every call`).
 
