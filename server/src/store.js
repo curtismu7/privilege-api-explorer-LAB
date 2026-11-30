@@ -46,6 +46,7 @@ export function createStore({ dir }) {
     rec.apiSecret = str(b.apiSecret, 500);
     if (!rec.apiSecret) throw new Error('apiSecret is required');
     if (b.insecureTls === true) rec.insecureTls = true; // self-signed local console cert; never the default
+    if (b.mock === true) rec.mock = true; // created against the lab's own in-process mock (set by the server, never trusted from the page); the mock binds a new port every start
     const all = load(); all[rec.id] = rec; save(all);
     return rec;
   }
@@ -58,6 +59,12 @@ export function createStore({ dir }) {
     if (typeof patch.allowWrites === 'boolean') rec.allowWrites = patch.allowWrites;
     save(all); return rec;
   }
+  // The in-process mock binds a random port each start: a saved mock connection is pointed at the current one.
+  function repoint(id, url) {
+    const all = load(); const rec = Object.hasOwn(all, id) ? all[id] : null;
+    if (!rec || rec.mock !== true) return null;
+    rec.url = cleanUrl(url); save(all); return rec;
+  }
   // Reset: every connection goes back to writes off (the safe state). Saved connections and their secrets are kept.
   function resetWrites() { const all = load(); let n = 0; for (const rec of Object.values(all)) if (rec.allowWrites) { rec.allowWrites = false; n++; } if (n) save(all); return n; }
   function remove(id) { const all = load(); if (!Object.hasOwn(all, id)) return false; delete all[id]; save(all); return true; }
@@ -69,5 +76,5 @@ export function createStore({ dir }) {
   function secretsOf(rec) {
     return [rec?.apiSecret, rec?.apiKey].filter(Boolean);
   }
-  return { create, get, list, update, remove, resetWrites, publicView, secretsOf, file };
+  return { create, get, list, update, repoint, remove, resetWrites, publicView, secretsOf, file };
 }

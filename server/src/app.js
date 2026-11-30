@@ -31,9 +31,13 @@ export function createApp({ env = process.env, lab = labAllowedHosts(env), store
   const theMock = mock || createMock();
   let mockStarted = Boolean(mock?.base);
   // Mock is ONLY this lab's own in-process mock origin. A loopback console on another port (a local desktop console typed
-  // as https://127.0.0.1:<port>) is Real.
-  const isMockConn = (c) => Boolean(theMock.base) && sameOrigin(c.url, theMock.base);
-  const ensureMock = async () => { if (!mockStarted) { await theMock.start(); mockStarted = true; } };
+  // as https://127.0.0.1:<port>) is Real. The mock binds a new random port at every start, while saved connections persist: a
+  // connection created against the mock carries `mock: true` (set by the server in POST /api/connections), stays mock after a
+  // restart, and is re-pointed at the current mock origin before any call, so a stale loopback port never receives its credentials.
+  const isMockConn = (c) => c.mock === true || (Boolean(theMock.base) && sameOrigin(c.url, theMock.base));
+  const repointMock = () => { if (theMock.base) for (const c of store.list()) if (c.mock === true && !sameOrigin(c.url, theMock.base)) store.repoint(c.id, theMock.base); };
+  const ensureMock = async () => { if (!mockStarted) { await theMock.start(); mockStarted = true; } repointMock(); };
+  repointMock();
   const callPrivilege = createClient({ fetchImpl });
   const health = createHealth({ store, env });
   // Real is refused unless every guard in config.js passes. A saved connection is always Real.
@@ -86,8 +90,12 @@ export function createApp({ env = process.env, lab = labAllowedHosts(env), store
   // connection that is not the lab's mock is Real and refused while the Real guards fail. Both checks run before any
   // netguard permit or network access.
   const h = (fn, { net = false } = {}) => async (req, res) => {
-    const conn = req.params.id ? store.get(req.params.id) : null;
+    let conn = req.params.id ? store.get(req.params.id) : null;
     if (req.params.id && !conn) return res.status(404).json({ error: 'not_found', message: 'no such connection' });
+    if (conn?.mock === true) {
+      try { await ensureMock(); } catch { return res.status(500).json({ error: 'internal_error', message: 'the mock could not start' }); }
+      conn = store.get(conn.id);
+    }
     // A connection that is not loopback is Real, and Real is refused while the guards fail.
     if (conn && !isLoopbackConn(conn) && realGate) return refuseReal(res);
     if (net && conn && !isMockConn(conn)) {
@@ -138,7 +146,10 @@ export function createApp({ env = process.env, lab = labAllowedHosts(env), store
   });
 
   // ---- connections
-  app.get('/api/connections', (_req, res) => res.json({ connections: store.list().map(pageView) }));
+  app.get('/api/connections', async (_req, res) => {
+    if (store.list().some((c) => c.mock === true)) { try { await ensureMock(); } catch { /* listed as saved; a call reports it */ } }
+    res.json({ connections: store.list().map(pageView) });
+  });
   app.post('/api/connections', (req, res) => {
     // In mock mode a connection is only useful against the loopback mock; refuse anything else before it is stored.
     if (runMode === 'mock') {
@@ -146,7 +157,7 @@ export function createApp({ env = process.env, lab = labAllowedHosts(env), store
       let ok = false; try { ok = new URL(b.url || 'x').hostname === '127.0.0.1' || new URL(b.url || 'x').hostname === 'localhost'; } catch { /* refused below */ }
       if (!ok) return refuseReal(res);
     } else if (realGate) return refuseReal(res);
-    try { const c = store.create(req.body || {}); health.refresh(); res.status(201).json(pageView(c)); }
+    try { const c = store.create({ ...(req.body || {}), mock: Boolean(theMock.base) && sameOrigin(req.body?.url, theMock.base) }); health.refresh(); res.status(201).json(pageView(c)); }
     catch (err) { res.status(400).json({ error: 'bad_request', message: scrub(err.message, [req.body?.apiSecret]) }); }
   });
   // One-click Real preset: the connection comes from the shared settings file (console URL, tenant and CA from the
