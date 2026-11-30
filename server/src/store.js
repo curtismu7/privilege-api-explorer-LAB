@@ -65,6 +65,14 @@ export function createStore({ dir }) {
     if (!rec || rec.mock !== true) return null;
     rec.url = cleanUrl(url); save(all); return rec;
   }
+  // One-off migration: records saved before the `mock: true` flag existed get it when `match(rec)` says they are the lab's own mock
+  // preset. Writes only when something changed (a second run changes nothing). Returns how many were flagged.
+  function flagMock(match) {
+    const all = load(); let n = 0;
+    for (const rec of Object.values(all)) if (match(rec)) { rec.mock = true; n++; }
+    if (n) save(all);
+    return n;
+  }
   // Reset: every connection goes back to writes off (the safe state). Saved connections and their secrets are kept.
   function resetWrites() { const all = load(); let n = 0; for (const rec of Object.values(all)) if (rec.allowWrites) { rec.allowWrites = false; n++; } if (n) save(all); return n; }
   function remove(id) { const all = load(); if (!Object.hasOwn(all, id)) return false; delete all[id]; save(all); return true; }
@@ -76,5 +84,5 @@ export function createStore({ dir }) {
   function secretsOf(rec) {
     return [rec?.apiSecret, rec?.apiKey].filter(Boolean);
   }
-  return { create, get, list, update, repoint, remove, resetWrites, publicView, secretsOf, file };
+  return { create, get, list, update, repoint, flagMock, remove, resetWrites, publicView, secretsOf, file };
 }

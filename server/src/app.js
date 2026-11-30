@@ -7,7 +7,7 @@ import { MODES, MODE_KEY, dataDir as cfgDataDir, realRefusal, modeFrom, webDist 
 import catalog from './spec-catalog.json' with { type: 'json' };
 import { createDiagrams, DIAGRAM_DIR } from './diagrams.js';
 import { createHealth } from './health.js';
-import { createMock } from './mock.js';
+import { createMock, isLegacyMockRecord, MOCK_PRESET } from './mock.js';
 import { permit } from './netguard.js';
 import { clip, scrub, scrubJson } from './redact.js';
 import { hostCheck, isLoopbackHost, labAllowedHosts, sameOriginWrites } from './security.js';
@@ -37,6 +37,7 @@ export function createApp({ env = process.env, lab = labAllowedHosts(env), store
   const isMockConn = (c) => c.mock === true || (Boolean(theMock.base) && sameOrigin(c.url, theMock.base));
   const repointMock = () => { if (theMock.base) for (const c of store.list()) if (c.mock === true && !sameOrigin(c.url, theMock.base)) store.repoint(c.id, theMock.base); };
   const ensureMock = async () => { if (!mockStarted) { await theMock.start(); mockStarted = true; } repointMock(); };
+  store.flagMock(isLegacyMockRecord); // connections saved before the `mock: true` flag: the lab's own mock preset gets it (a user's own loopback console does not)
   repointMock();
   const callPrivilege = createClient({ fetchImpl });
   const health = createHealth({ store, env });
@@ -255,7 +256,7 @@ export function createApp({ env = process.env, lab = labAllowedHosts(env), store
     if (runMode !== 'mock') return res.status(409).json({ error: 'mock_only', message: 'the mock console exists only in mock mode' });
     try { await ensureMock(); } catch { return res.status(500).json({ error: 'internal_error', message: 'the mock could not start' }); }
     res.set('Cache-Control', 'no-store');
-    res.json({ base: theMock.base, tenant: theMock.TENANT, apiKey: 'demo-key-1111', apiSecret: 'demo-secret-2222', fixture: 'illustrative sample, not a recording' });
+    res.json({ base: theMock.base, tenant: theMock.TENANT, apiKey: MOCK_PRESET.apiKey, apiSecret: MOCK_PRESET.apiSecret, fixture: 'illustrative sample, not a recording' });
   });
   app.get('/api/shelf', (_req, res) => { res.set('Cache-Control', 'no-store'); res.json(shelfInfo()); }); // the header "Shelf" button
 
