@@ -68,6 +68,8 @@ function Navigation({ page, onSelect }) {
   const desktop = useContext(CompactNavigationContext);
   const dismiss = useContext(SheetDismissContext);
   const onKeyDown = (event, id) => {
+    // Keep native Enter navigation in the browser, but make the sheet's dismissal and focus explicit.
+    if (event.key === "Enter" && sheet) { event.preventDefault(); onSelect(id); dismiss?.(); return; }
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     const i = NAV.findIndex(([key]) => key === id);

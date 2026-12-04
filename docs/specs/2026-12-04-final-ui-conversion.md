@@ -1,6 +1,6 @@
 # Privilege API Explorer final-UI conversion
 
-**Status:** third-round review corrections verified; blocked on pinned shared stepper accessibility and delivery review · **Owner:** curtismu7 · **Tier:** 2 (Tester used by colleagues)
+**Status:** fourth-round review corrections verified; blocked on pinned shared stepper accessibility and delivery review · **Owner:** curtismu7 · **Tier:** 2 (Tester used by colleagues)
 
 ## Goal
 

@@ -53,8 +53,8 @@ test("final navigation keeps each page named after compact Menu selection and Es
   await user.click(screen.getByTestId("menu-button"));
   expect(screen.getByTestId("menu-sheet")).toBeInTheDocument();
   await user.keyboard("{Escape}");
-  expect(screen.queryByTestId("menu-sheet")).toBeNull();
-  expect(screen.getByTestId("menu-button")).toHaveFocus();
+  await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
+  await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
   expect(await screen.findByRole("tabpanel", { name: "Diagram" })).toBeInTheDocument();
   await user.click(screen.getByTestId("menu-button"));
   expect(screen.getByTestId("sheet-page-diagram")).toHaveAttribute("aria-controls", "panel-diagram");
@@ -63,6 +63,34 @@ test("final navigation keeps each page named after compact Menu selection and Es
   expect(ids).toHaveLength(new Set(ids).size);
   await act(async () => { resizeNavigation(false); });
   expect(document.querySelector('.top-menu__row > [aria-label="Pages"]')).toBeInTheDocument();
+});
+
+test("clicking Menu a second time closes the sheet without reopening it", async () => {
+  fakeApi();
+  const resizeNavigation = stubNavigationMedia();
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  await user.click(screen.getByTestId("menu-button"));
+  expect(screen.getByTestId("menu-sheet")).toBeInTheDocument();
+  await user.click(screen.getByTestId("menu-button"));
+  await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
+  await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+  await act(async () => { resizeNavigation(false); });
+});
+
+test("desktop destination clicks leave focus on the selected tab instead of Menu", async () => {
+  fakeApi();
+  const resizeNavigation = stubNavigationMedia();
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  await act(async () => { resizeNavigation(false); });
+  const destination = await screen.findByTestId("page-connections");
+  await user.click(destination);
+  expect(destination).toHaveFocus();
+  expect(window.location.hash).toBe("#/connections");
+  await act(async () => { resizeNavigation(true); });
 });
 
 test("compact keyboard destination selection closes the sheet and retains the selected control", async () => {
@@ -76,14 +104,14 @@ test("compact keyboard destination selection closes the sheet and retains the se
     const current = screen.getByTestId("menu-sheet").querySelector('[aria-selected="true"]');
     current.focus();
     await user.keyboard(key);
-    expect(screen.queryByTestId("menu-sheet")).toBeNull();
-    expect(screen.getByTestId("menu-button")).toHaveFocus();
+    await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
+    await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
   }
   await user.click(screen.getByTestId("menu-button"));
   await screen.getByTestId("sheet-page-connections").focus();
   await user.keyboard("{Enter}");
-  expect(screen.queryByTestId("menu-sheet")).toBeNull();
-  expect(screen.getByTestId("menu-button")).toHaveFocus();
+  await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
+  await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
   expect(window.location.hash).toBe("#/connections");
   await act(async () => { resizeNavigation(false); });
 });
@@ -120,8 +148,8 @@ test("compact Help selection opens Help, closes the sheet and restores Menu focu
   await user.click(screen.getByTestId("menu-button"));
   await user.click(within(screen.getByTestId("menu-sheet")).getByRole("link", { name: "Help" }));
   expect(await screen.findByText("Part 1 — in the Privilege console")).toBeInTheDocument();
-  expect(screen.queryByTestId("menu-sheet")).toBeNull();
-  expect(screen.getByTestId("menu-button")).toHaveFocus();
+  await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
+  await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
 });
 
 test("sheet Mode controls do not advertise unsupported keyboard shortcuts", async () => {

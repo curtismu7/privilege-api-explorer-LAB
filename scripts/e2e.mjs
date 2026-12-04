@@ -235,6 +235,8 @@ try {
   await page.keyboard.press('Escape');
   check((await page.getByTestId('menu-sheet').count()) === 0, 'a sheet tool closes its sheet');
   await layout('audit-1100-light');
+  await page.getByTestId('page-diagram').click();
+  check(await page.getByTestId('page-diagram').evaluate((el) => el === document.activeElement), 'desktop tab click retains the selected tab focus');
   await destination('diagram');
   await page.waitForSelector('.react-flow');
   await page.getByRole('button', { name: 'Simulate', exact: true }).click();
@@ -245,6 +247,9 @@ try {
   await shot('diagram-1100-light');
 
   await page.setViewportSize({ width: 900, height: 900 });
+  await openSheet();
+  await page.getByTestId('menu-button').click();
+  check((await page.getByTestId('menu-sheet').count()) === 0, 'clicking Menu a second time closes rather than reopens the sheet');
   await openSheet();
   check(await page.getByTestId('sheet-mode').textContent() === 'Mode: mock' && await page.locator('.top-menu__extra').isHidden(), 'the compact sheet includes Mode without duplicating the bar mark');
   check(await page.getByTestId('sheet-mode-mock').getAttribute('aria-pressed') === 'true' && await page.getByTestId('sheet-mode-real').getAttribute('aria-disabled') === 'true', 'the compact sheet has the same guarded Mock/Real switches');
@@ -272,6 +277,10 @@ try {
   await page.getByTestId('sheet-page-explorer').focus();
   await page.keyboard.press('ArrowRight');
   check((await page.getByTestId('menu-sheet').count()) === 0 && await page.getByTestId('menu-button').evaluate((el) => el === document.activeElement) && (await page.evaluate(() => location.hash)) === '#/connections', 'phone ArrowRight selection closes the sheet and restores Menu focus');
+  await openSheet();
+  await page.getByTestId('sheet-page-connections').focus();
+  await page.keyboard.press('Enter');
+  check((await page.getByTestId('menu-sheet').count()) === 0 && await page.getByTestId('menu-button').evaluate((el) => el === document.activeElement) && (await page.evaluate(() => location.hash)) === '#/connections', 'phone Enter selection closes the sheet and restores Menu focus');
   await destination('audit');
   await theme('light');
   await layout('audit-375-light-menu');
@@ -297,7 +306,8 @@ try {
   check(await page.getByTestId('menu-button').evaluate((el) => el === document.activeElement), 'crossing to compact focuses Menu instead of dropping to body');
   await page.setViewportSize({ width: 1200, height: 900 });
   await page.goto(`${base}/#/help`);
-  check(await page.locator('[role="tab"][tabindex="0"]').count() === 1 && await page.getByTestId('page-explorer').getAttribute('aria-selected') === 'true', 'Help retains one keyboard-focusable desktop destination');
+  await page.waitForFunction(() => document.querySelectorAll('.top-menu__row > .shell-bar__nav [role="tab"][tabindex="0"]').length === 1 && !document.querySelector('.top-menu__row > .shell-bar__nav').inert);
+  check(await page.locator('.top-menu__row > .shell-bar__nav [role="tab"][tabindex="0"]').count() === 1 && await page.getByTestId('page-explorer').getAttribute('aria-selected') === 'true', 'Help retains one keyboard-focusable desktop destination');
   await page.getByTestId('page-explorer').focus();
   await page.keyboard.press('ArrowRight');
   check((await page.evaluate(() => location.hash)) === '#/connections', 'a desktop destination arrow key still navigates from Help');

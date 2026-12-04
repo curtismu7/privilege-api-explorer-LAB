@@ -20,6 +20,7 @@ export default function CompactTopMenu({ children, shelfUrl, ...props }) {
   const [desktop, setDesktop] = useState(desktopNavigation);
   const menu = () => root.current?.querySelector('[data-testid="menu-button"]');
   const sheet = () => root.current?.querySelector('[data-testid="menu-sheet"]');
+  const focusedDestination = useRef(false);
   const dismissRef = useRef(null);
   const dismiss = (focusMenu = true) => {
     if (!sheet()) return false;
@@ -37,14 +38,19 @@ export default function CompactTopMenu({ children, shelfUrl, ...props }) {
     let frame;
     const breakpoint = () => {
       cancelAnimationFrame(frame);
-      const focusedDestination = root.current?.querySelector('.top-menu__row > .shell-bar__nav [role="tab"]:focus');
       const focusedMenu = menu() === document.activeElement;
+      const nav = root.current?.querySelector('.top-menu__row > .shell-bar__nav');
+      const navWasVisible = nav && getComputedStyle(nav).display !== 'none';
+      const leavingDestination = focusedDestination.current || document.activeElement === document.body && navWasVisible;
       const open = Boolean(sheet());
       setDesktop(media.matches);
       // Restore only an outgoing placement; a queued sheet dismissal must not steal a newly focused destination.
       if (media.matches && open) frame = requestAnimationFrame(() => dismissRef.current?.(false));
       else if (media.matches && focusedMenu) frame = requestAnimationFrame(() => root.current?.querySelector('.top-menu__row > .shell-bar__nav [aria-current="page"]')?.focus({ preventScroll: true }));
-      else if (!media.matches && (focusedDestination || open)) frame = requestAnimationFrame(() => menu()?.focus({ preventScroll: true }));
+      else if (!media.matches && (leavingDestination || open)) {
+        focusedDestination.current = false;
+        frame = requestAnimationFrame(() => menu()?.focus({ preventScroll: true }));
+      }
     };
     breakpoint();
     media.addEventListener("change", breakpoint);
@@ -59,8 +65,8 @@ export default function CompactTopMenu({ children, shelfUrl, ...props }) {
     };
     const outside = (event) => {
       const openSheet = sheet();
-      // TopMenu toggles sheetOpen in its bubble handler after this capture listener.
-      if (openSheet && !openSheet.contains(event.target)) dismiss();
+      // The Menu button owns its own toggle; synthesizing a click on it from here would be re-entrant.
+      if (openSheet && !openSheet.contains(event.target) && !menu()?.contains(event.target)) dismiss();
     };
     const restoreAfterTool = () => {
       if (sheet()?.contains(document.activeElement) && document.activeElement?.matches(".sheet__tools button")) {
@@ -76,7 +82,11 @@ export default function CompactTopMenu({ children, shelfUrl, ...props }) {
       document.removeEventListener("click", restoreAfterTool, true);
     };
   }, []);
-  return <CompactNavigationContext.Provider value={desktop}><SheetDismissContext.Provider value={dismiss}><span ref={root} className="compact-top-menu" onClick={(event) => {
+  return <CompactNavigationContext.Provider value={desktop}><SheetDismissContext.Provider value={dismiss}><span ref={root} className="compact-top-menu" onFocus={(event) => {
+    if (event.target.matches('.top-menu__row > .shell-bar__nav [role="tab"]')) focusedDestination.current = true;
+  }} onBlur={(event) => {
+    if (event.target.matches('.top-menu__row > .shell-bar__nav [role="tab"]')) focusedDestination.current = false;
+  }} onClick={(event) => {
     if (!menu() && event.target.closest('.sheet [role="tab"]')) dismiss(false);
     else if (sheet() && event.target.closest('.sheet [role="tab"], .sheet a')) dismiss();
   }}><TopMenu shelfUrl={shelfUrl} {...props}>{children}</TopMenu></span></SheetDismissContext.Provider></CompactNavigationContext.Provider>;
