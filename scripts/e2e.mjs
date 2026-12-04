@@ -268,6 +268,10 @@ try {
   await page.getByTestId('menu-sheet').getByRole('link', { name: 'Help' }).click();
   await page.getByRole('heading', { name: 'Help: configure the Privilege side' }).waitFor();
   check((await page.getByTestId('menu-sheet').count()) === 0 && await page.getByTestId('menu-button').evaluate((el) => el === document.activeElement), 'phone Help selection closes the sheet and restores Menu focus');
+  await openSheet();
+  await page.getByTestId('sheet-page-explorer').focus();
+  await page.keyboard.press('ArrowRight');
+  check((await page.getByTestId('menu-sheet').count()) === 0 && await page.getByTestId('menu-button').evaluate((el) => el === document.activeElement) && (await page.evaluate(() => location.hash)) === '#/connections', 'phone ArrowRight selection closes the sheet and restores Menu focus');
   await destination('audit');
   await theme('light');
   await layout('audit-375-light-menu');

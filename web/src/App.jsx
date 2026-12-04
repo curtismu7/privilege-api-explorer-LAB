@@ -11,7 +11,7 @@ import Help from "./pages/Help.jsx";
 import Explorer from "./pages/Explorer.jsx";
 import { PresentBar, PresentProvider, usePresent } from "./present/Present.jsx";
 import { applyFontSize } from "./top-menu/TopMenu.jsx";
-import CompactTopMenu, { CompactNavigationContext, useSheetPlacement } from "./components/CompactTopMenu.jsx";
+import CompactTopMenu, { CompactNavigationContext, SheetDismissContext, useSheetPlacement } from "./components/CompactTopMenu.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
 import talkMd from "../../docs/talk-track.md?raw";
 
@@ -66,12 +66,14 @@ function Navigation({ page, onSelect }) {
   const current = NAV.some(([id]) => id === page) ? page : "explorer";
   const { root, sheet } = useSheetPlacement();
   const desktop = useContext(CompactNavigationContext);
+  const dismiss = useContext(SheetDismissContext);
   const onKeyDown = (event, id) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     const i = NAV.findIndex(([key]) => key === id);
     const next = event.key === "Home" ? 0 : event.key === "End" ? NAV.length - 1 : (i + (event.key === "ArrowRight" ? 1 : -1) + NAV.length) % NAV.length;
     onSelect(NAV[next][0]);
+    if (sheet) { dismiss?.(); return; }
     event.currentTarget.parentElement.querySelectorAll('[role="tab"]')[next]?.focus();
   };
   const idPrefix = sheet ? "sheet-" : "";

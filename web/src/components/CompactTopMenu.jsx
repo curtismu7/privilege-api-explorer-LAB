@@ -2,6 +2,7 @@ import React, { createContext, useEffect, useLayoutEffect, useRef, useState } fr
 import TopMenu from "../top-menu/TopMenu.jsx";
 
 export const CompactNavigationContext = createContext(true);
+export const SheetDismissContext = createContext(null);
 // The full-bleed border box minus its 40px padding: the 900px shell-content query starts at 940px.
 // Only accessibility state depends on this query; CSS controls actual presentation.
 export const desktopNavigation = () => window.matchMedia("(min-width: 940px)").matches;
@@ -35,11 +36,15 @@ export default function CompactTopMenu({ children, shelfUrl, ...props }) {
 
     let frame;
     const breakpoint = () => {
+      cancelAnimationFrame(frame);
       const focusedDestination = root.current?.querySelector('.top-menu__row > .shell-bar__nav [role="tab"]:focus');
+      const focusedMenu = menu() === document.activeElement;
+      const open = Boolean(sheet());
       setDesktop(media.matches);
-      // Let React remove the outgoing placement before restoring its keyboard position.
-      if (media.matches) frame = requestAnimationFrame(() => dismissRef.current?.(false));
-      else if (focusedDestination) frame = requestAnimationFrame(() => menu()?.focus({ preventScroll: true }));
+      // Restore only an outgoing placement; a queued sheet dismissal must not steal a newly focused destination.
+      if (media.matches && open) frame = requestAnimationFrame(() => dismissRef.current?.(false));
+      else if (media.matches && focusedMenu) frame = requestAnimationFrame(() => root.current?.querySelector('.top-menu__row > .shell-bar__nav [aria-current="page"]')?.focus({ preventScroll: true }));
+      else if (!media.matches && (focusedDestination || open)) frame = requestAnimationFrame(() => menu()?.focus({ preventScroll: true }));
     };
     breakpoint();
     media.addEventListener("change", breakpoint);
@@ -71,8 +76,8 @@ export default function CompactTopMenu({ children, shelfUrl, ...props }) {
       document.removeEventListener("click", restoreAfterTool, true);
     };
   }, []);
-  return <CompactNavigationContext.Provider value={desktop}><span ref={root} className="compact-top-menu" onClick={(event) => {
+  return <CompactNavigationContext.Provider value={desktop}><SheetDismissContext.Provider value={dismiss}><span ref={root} className="compact-top-menu" onClick={(event) => {
     if (!menu() && event.target.closest('.sheet [role="tab"]')) dismiss(false);
     else if (sheet() && event.target.closest('.sheet [role="tab"], .sheet a')) dismiss();
-  }}><TopMenu shelfUrl={shelfUrl} {...props}>{children}</TopMenu></span></CompactNavigationContext.Provider>;
+  }}><TopMenu shelfUrl={shelfUrl} {...props}>{children}</TopMenu></span></SheetDismissContext.Provider></CompactNavigationContext.Provider>;
 }

@@ -65,6 +65,29 @@ test("final navigation keeps each page named after compact Menu selection and Es
   expect(document.querySelector('.top-menu__row > [aria-label="Pages"]')).toBeInTheDocument();
 });
 
+test("compact keyboard destination selection closes the sheet and retains the selected control", async () => {
+  fakeApi();
+  const resizeNavigation = stubNavigationMedia();
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  for (const key of ["{ArrowRight}", "{End}", "{Home}"]) {
+    await user.click(screen.getByTestId("menu-button"));
+    const current = screen.getByTestId("menu-sheet").querySelector('[aria-selected="true"]');
+    current.focus();
+    await user.keyboard(key);
+    expect(screen.queryByTestId("menu-sheet")).toBeNull();
+    expect(screen.getByTestId("menu-button")).toHaveFocus();
+  }
+  await user.click(screen.getByTestId("menu-button"));
+  await screen.getByTestId("sheet-page-connections").focus();
+  await user.keyboard("{Enter}");
+  expect(screen.queryByTestId("menu-sheet")).toBeNull();
+  expect(screen.getByTestId("menu-button")).toHaveFocus();
+  expect(window.location.hash).toBe("#/connections");
+  await act(async () => { resizeNavigation(false); });
+});
+
 test("a focused desktop destination moves to Menu when navigation becomes compact", async () => {
   fakeApi();
   const resizeNavigation = stubNavigationMedia();
@@ -75,6 +98,18 @@ test("a focused desktop destination moves to Menu when navigation becomes compac
   expect(destination).toHaveFocus();
   await act(async () => { resizeNavigation(false); });
   await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+});
+
+test("a stale compact-to-desktop callback cannot steal focus from a later compact resize", async () => {
+  fakeApi();
+  const resizeNavigation = stubNavigationMedia();
+  render(<App />);
+  await userEvent.setup().click(await screen.findByTestId("mode-modal-ok"));
+  const destination = await screen.findByTestId("page-explorer");
+  destination.focus();
+  await act(async () => { resizeNavigation(true); resizeNavigation(false); });
+  await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+  await waitFor(() => expect(destination).not.toHaveFocus());
 });
 
 test("compact Help selection opens Help, closes the sheet and restores Menu focus", async () => {
