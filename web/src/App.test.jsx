@@ -65,6 +65,41 @@ test("final navigation keeps each page named after compact Menu selection and Es
   expect(document.querySelector('.top-menu__row > [aria-label="Pages"]')).toBeInTheDocument();
 });
 
+test("a focused desktop destination moves to Menu when navigation becomes compact", async () => {
+  fakeApi();
+  const resizeNavigation = stubNavigationMedia();
+  render(<App />);
+  await userEvent.setup().click(await screen.findByTestId("mode-modal-ok"));
+  const destination = await screen.findByTestId("page-connections");
+  destination.focus();
+  expect(destination).toHaveFocus();
+  await act(async () => { resizeNavigation(false); });
+  await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+});
+
+test("compact Help selection opens Help, closes the sheet and restores Menu focus", async () => {
+  fakeApi();
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  await user.click(screen.getByTestId("menu-button"));
+  await user.click(within(screen.getByTestId("menu-sheet")).getByRole("link", { name: "Help" }));
+  expect(await screen.findByText("Part 1 — in the Privilege console")).toBeInTheDocument();
+  expect(screen.queryByTestId("menu-sheet")).toBeNull();
+  expect(screen.getByTestId("menu-button")).toHaveFocus();
+});
+
+test("sheet Mode controls do not advertise unsupported keyboard shortcuts", async () => {
+  fakeApi();
+  render(<App />);
+  await userEvent.setup().click(await screen.findByTestId("mode-modal-ok"));
+  await userEvent.setup().click(screen.getByTestId("menu-button"));
+  for (const id of ["sheet-mode-mock", "sheet-mode-real"]) {
+    expect(screen.getByTestId(id)).not.toHaveAttribute("aria-keyshortcuts");
+    expect(screen.getByTestId(id).getAttribute("title")).not.toMatch(/\([MR]\)$/);
+  }
+});
+
 test("Help and unknown routes keep a selected, keyboard-focusable desktop destination", async () => {
   fakeApi({ real: REAL_REFUSED });
   render(<App />);

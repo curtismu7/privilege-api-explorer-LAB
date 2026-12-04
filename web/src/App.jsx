@@ -46,8 +46,8 @@ async function downloadPostman(say) {
 // Read once, then present the same shelf mark in the bar and the compact sheet.
 function ModeControl({ mode, realAllowed, onChange, idPrefix = "", inSheet = false }) {
   return <div className={`seg mode-seg${inSheet ? " sheet-mode-switch" : ""}`} role="group" aria-label="Mode" aria-labelledby={!inSheet ? "mode-label" : undefined}>
-    <button type="button" data-testid={`${idPrefix}mode-mock`} aria-pressed={mode === "mock"} aria-keyshortcuts="M" title="Mock: the in-process sample console; zero outbound (M)" onClick={() => onChange("mock")}>Mock</button>
-    <button type="button" data-testid={`${idPrefix}mode-real`} aria-pressed={mode === "real"} aria-disabled={!realAllowed} aria-label={realAllowed ? "Real" : "Real (locked)"} aria-keyshortcuts="R" title={realAllowed ? "Real: the owner-run console at the saved URL; writes are off until enabled (R)" : "Real is refused: owner-run local opt-in only (PRIVILEGE_EXPLORER_MODE=real + loopback bind)"} onClick={() => onChange("real")}>Real{!realAllowed && " 🔒"}</button>
+    <button type="button" data-testid={`${idPrefix}mode-mock`} aria-pressed={mode === "mock"} title="Mock: the in-process sample console; zero outbound" onClick={() => onChange("mock")}>Mock</button>
+    <button type="button" data-testid={`${idPrefix}mode-real`} aria-pressed={mode === "real"} aria-disabled={!realAllowed} aria-label={realAllowed ? "Real" : "Real (locked)"} title={realAllowed ? "Real: the owner-run console at the saved URL; writes are off until enabled" : "Real is refused: owner-run local opt-in only (PRIVILEGE_EXPLORER_MODE=real + loopback bind)"} onClick={() => onChange("real")}>Real{!realAllowed && " 🔒"}</button>
   </div>;
 }
 

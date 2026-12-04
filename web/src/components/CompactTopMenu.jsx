@@ -35,9 +35,11 @@ export default function CompactTopMenu({ children, shelfUrl, ...props }) {
 
     let frame;
     const breakpoint = () => {
+      const focusedDestination = root.current?.querySelector('.top-menu__row > .shell-bar__nav [role="tab"]:focus');
       setDesktop(media.matches);
-      // Let React remove the desktop navigation's inert state before focusing its current destination.
+      // Let React remove the outgoing placement before restoring its keyboard position.
       if (media.matches) frame = requestAnimationFrame(() => dismissRef.current?.(false));
+      else if (focusedDestination) frame = requestAnimationFrame(() => menu()?.focus({ preventScroll: true }));
     };
     breakpoint();
     media.addEventListener("change", breakpoint);
@@ -71,6 +73,6 @@ export default function CompactTopMenu({ children, shelfUrl, ...props }) {
   }, []);
   return <CompactNavigationContext.Provider value={desktop}><span ref={root} className="compact-top-menu" onClick={(event) => {
     if (!menu() && event.target.closest('.sheet [role="tab"]')) dismiss(false);
-    else if (sheet() && event.target.closest('.sheet [role="tab"]')) dismiss();
+    else if (sheet() && event.target.closest('.sheet [role="tab"], .sheet a')) dismiss();
   }}><TopMenu shelfUrl={shelfUrl} {...props}>{children}</TopMenu></span></CompactNavigationContext.Provider>;
 }

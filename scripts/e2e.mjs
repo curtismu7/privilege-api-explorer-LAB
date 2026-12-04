@@ -264,6 +264,11 @@ try {
 
   await page.setViewportSize({ width: 375, height: 812 });
   await layout('audit-375-dark');
+  await openSheet();
+  await page.getByTestId('menu-sheet').getByRole('link', { name: 'Help' }).click();
+  await page.getByRole('heading', { name: 'Help: configure the Privilege side' }).waitFor();
+  check((await page.getByTestId('menu-sheet').count()) === 0 && await page.getByTestId('menu-button').evaluate((el) => el === document.activeElement), 'phone Help selection closes the sheet and restores Menu focus');
+  await destination('audit');
   await theme('light');
   await layout('audit-375-light-menu');
   await accessibility('phone sheet light');
@@ -282,6 +287,11 @@ try {
   await page.waitForFunction(() => document.activeElement?.id === 'page-explorer');
   check(await page.getByTestId('page-explorer').evaluate((el) => el === document.activeElement), 'crossing to 940 closes the sheet and focuses the current destination');
   check(await page.getByTestId('page-explorer').isVisible(), 'desktop destinations are visible at 940');
+  await page.getByTestId('page-explorer').focus();
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'menu-button');
+  check(await page.getByTestId('menu-button').evaluate((el) => el === document.activeElement), 'crossing to compact focuses Menu instead of dropping to body');
+  await page.setViewportSize({ width: 1200, height: 900 });
   await page.goto(`${base}/#/help`);
   check(await page.locator('[role="tab"][tabindex="0"]').count() === 1 && await page.getByTestId('page-explorer').getAttribute('aria-selected') === 'true', 'Help retains one keyboard-focusable desktop destination');
   await page.getByTestId('page-explorer').focus();
