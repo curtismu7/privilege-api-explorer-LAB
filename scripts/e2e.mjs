@@ -247,6 +247,10 @@ try {
   await page.setViewportSize({ width: 900, height: 900 });
   await openSheet();
   check(await page.getByTestId('sheet-mode').textContent() === 'Mode: mock' && await page.locator('.top-menu__extra').isHidden(), 'the compact sheet includes Mode without duplicating the bar mark');
+  check(await page.getByTestId('sheet-mode-mock').getAttribute('aria-pressed') === 'true' && await page.getByTestId('sheet-mode-real').getAttribute('aria-disabled') === 'true', 'the compact sheet has the same guarded Mock/Real switches');
+  await page.keyboard.press('r');
+  check(await page.getByTestId('sheet-mode-mock').getAttribute('aria-pressed') === 'true' && (await page.getByTestId('sheet-mode-real').getAttribute('title')).includes('Real is refused'), 'the locked compact Real control keeps its refusal explanation and Mock state');
+  check(await page.getByTestId('sheet-mode-mock').getAttribute('aria-pressed') === 'true', 'a refused compact switch stays in Mock');
   await page.getByTestId('sheet-page-audit').click();
   await page.locator('[role="tabpanel"][aria-labelledby="panel-audit-label"]').waitFor();
   check((await page.locator('[role="tabpanel"]').getAttribute('aria-labelledby')) === 'panel-audit-label', 'compact selection retains the panel name after closing');
@@ -278,6 +282,11 @@ try {
   await page.waitForFunction(() => document.activeElement?.id === 'page-explorer');
   check(await page.getByTestId('page-explorer').evaluate((el) => el === document.activeElement), 'crossing to 940 closes the sheet and focuses the current destination');
   check(await page.getByTestId('page-explorer').isVisible(), 'desktop destinations are visible at 940');
+  await page.goto(`${base}/#/help`);
+  check(await page.locator('[role="tab"][tabindex="0"]').count() === 1 && await page.getByTestId('page-explorer').getAttribute('aria-selected') === 'true', 'Help retains one keyboard-focusable desktop destination');
+  await page.getByTestId('page-explorer').focus();
+  await page.keyboard.press('ArrowRight');
+  check((await page.evaluate(() => location.hash)) === '#/connections', 'a desktop destination arrow key still navigates from Help');
 
   for (const width of [1600, 1360, 1100, 940, 939, 768, 599, 375]) {
     await page.setViewportSize({ width, height: 900 });

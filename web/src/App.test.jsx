@@ -65,6 +65,34 @@ test("final navigation keeps each page named after compact Menu selection and Es
   expect(document.querySelector('.top-menu__row > [aria-label="Pages"]')).toBeInTheDocument();
 });
 
+test("Help and unknown routes keep a selected, keyboard-focusable desktop destination", async () => {
+  fakeApi({ real: REAL_REFUSED });
+  render(<App />);
+  await userEvent.setup().click(await screen.findByTestId("mode-modal-ok"));
+  for (const hash of ["#/help", "#/not-a-page"]) {
+    go(hash);
+    const current = await screen.findByTestId("page-explorer");
+    await waitFor(() => expect(current).toHaveAttribute("tabIndex", "0"));
+    expect(current).toHaveAttribute("aria-selected", "true");
+    expect(document.querySelectorAll('.top-menu__row > [aria-label="Pages"] [tabindex="0"]')).toHaveLength(1);
+  }
+});
+
+test("the compact sheet exposes the same guarded Mock/Real switches as the bar", async () => {
+  const state = fakeApi({ real: REAL_REFUSED });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  await user.click(screen.getByTestId("menu-button"));
+  const sheet = screen.getByTestId("menu-sheet");
+  expect(within(sheet).getByTestId("sheet-mode-mock")).toHaveAttribute("aria-pressed", "true");
+  expect(within(sheet).getByTestId("sheet-mode-real")).toHaveAttribute("aria-disabled", "true");
+  expect(within(sheet).getByTestId("sheet-mode-real")).toHaveAttribute("title", expect.stringContaining("Real is refused"));
+  await user.keyboard("{r}");
+  expect(state.calls.some((c) => c.url === "/api/mode")).toBe(false);
+  expect(within(sheet).getByTestId("sheet-mode-mock")).toHaveAttribute("aria-pressed", "true");
+});
+
 test("desktop and sheet destination IDs are unique in each placement and across breakpoint changes", async () => {
   fakeApi();
   const resizeNavigation = stubNavigationMedia();

@@ -44,17 +44,26 @@ async function downloadPostman(say) {
 }
 
 // Read once, then present the same shelf mark in the bar and the compact sheet.
-function HeaderExtras({ mode, say, verification }) {
+function ModeControl({ mode, realAllowed, onChange, idPrefix = "", inSheet = false }) {
+  return <div className={`seg mode-seg${inSheet ? " sheet-mode-switch" : ""}`} role="group" aria-label="Mode" aria-labelledby={!inSheet ? "mode-label" : undefined}>
+    <button type="button" data-testid={`${idPrefix}mode-mock`} aria-pressed={mode === "mock"} aria-keyshortcuts="M" title="Mock: the in-process sample console; zero outbound (M)" onClick={() => onChange("mock")}>Mock</button>
+    <button type="button" data-testid={`${idPrefix}mode-real`} aria-pressed={mode === "real"} aria-disabled={!realAllowed} aria-label={realAllowed ? "Real" : "Real (locked)"} aria-keyshortcuts="R" title={realAllowed ? "Real: the owner-run console at the saved URL; writes are off until enabled (R)" : "Real is refused: owner-run local opt-in only (PRIVILEGE_EXPLORER_MODE=real + loopback bind)"} onClick={() => onChange("real")}>Real{!realAllowed && " 🔒"}</button>
+  </div>;
+}
+
+function HeaderExtras({ mode, realAllowed, onModeChange, say, verification }) {
   const { root, sheet } = useSheetPlacement();
   if (!sheet) return <span ref={root} className="shell-sheet-tools" />;
   return <span ref={root} className="shell-sheet-tools">
     <p className="shell-badge" data-mode={mode} data-testid="sheet-mode">Mode: {mode}</p>
+    <ModeControl mode={mode} realAllowed={realAllowed} onChange={onModeChange} idPrefix="sheet-" inSheet />
     <button type="button" className="tbtn" aria-label="Postman" title="Download this lab's Postman collection and its variables file" data-testid="sheet-postman-download" onClick={() => downloadPostman(say)}>Postman</button>
     <span className="sheet-verify" data-testid="verify-mark"><VerifyBadge mark={verification} note={false} /></span>
   </span>;
 }
 
 function Navigation({ page, onSelect }) {
+  const current = NAV.some(([id]) => id === page) ? page : "explorer";
   const { root, sheet } = useSheetPlacement();
   const desktop = useContext(CompactNavigationContext);
   const onKeyDown = (event, id) => {
@@ -68,7 +77,7 @@ function Navigation({ page, onSelect }) {
   const idPrefix = sheet ? "sheet-" : "";
   return <nav ref={root} className={`shell-bar__nav${sheet ? " sheet-views" : ""}`} aria-label="Pages" aria-hidden={!sheet && !desktop ? true : undefined} inert={!sheet && !desktop ? "" : undefined}>
     <div role="tablist" aria-label="Pages">
-      {NAV.map(([id, label]) => <a key={id} href={`#/${id}`} id={`${idPrefix}page-${id}`} data-testid={`${idPrefix}page-${id}`} role="tab" aria-selected={page === id} aria-controls={`panel-${id}`} aria-current={page === id ? "page" : undefined} tabIndex={sheet ? 0 : desktop && page === id ? 0 : -1}
+      {NAV.map(([id, label]) => <a key={id} href={`#/${id}`} id={`${idPrefix}page-${id}`} data-testid={`${idPrefix}page-${id}`} role="tab" aria-selected={current === id} aria-controls={`panel-${id}`} aria-current={current === id ? "page" : undefined} tabIndex={sheet ? 0 : desktop && current === id ? 0 : -1}
         onClick={(event) => { if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return; event.preventDefault(); onSelect(id); }} onKeyDown={(event) => onKeyDown(event, id)}>{label}</a>)}
     </div>
   </nav>;
@@ -199,7 +208,7 @@ function Shell() {
           onReset={reset}
         >
           <Navigation page={route.page} onSelect={(id) => { window.location.hash = `#/${id}`; }} />
-          <span data-testid="shell-sheet-tools"><HeaderExtras mode={mode} say={say} verification={verification} /></span>
+          <span data-testid="shell-sheet-tools"><HeaderExtras mode={mode} realAllowed={realOk} onModeChange={setMode} say={say} verification={verification} /></span>
         </CompactTopMenu>
       </header>
       <PresentBar />

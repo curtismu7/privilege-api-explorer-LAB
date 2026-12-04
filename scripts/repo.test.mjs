@@ -72,7 +72,9 @@ test('app CSS follows the CSS standard: tokens only, no dark-mode media query, n
   assert.ok(!/prefers-color-scheme/.test(css)); assert.ok(!/!important/.test(css)); assert.ok(!/font-style:\s*italic/.test(css));
   const queries = [...css.matchAll(/@media ([^\n{]+)/g)].map((m) => m[1]);
   const widths = queries.flatMap((q) => [...q.matchAll(/(?:max|min)-width: (\d+)px/g)].map((m) => Number(m[1])));
-  assert.ok(widths.every((w) => w >= 375 && w <= 1800), widths.join());
+  // Compact ranges use endpoint n / n-1 pairs. The two pre-existing 600px page-layout queries remain allowed.
+  const allowed = new Set([599, 600, 767, 768, 939, 940, 1199, 1200, 1399, 1400, 1799, 1800]);
+  assert.ok(widths.every((w) => allowed.has(w)), widths.join());
   assert.ok(queries.some((q) => q.includes('min-width: 940px')), '940px starts desktop navigation');
   assert.ok(queries.some((q) => q.includes('max-width: 599px')), '600px starts phone navigation');
   assert.ok(!/purple|violet|magenta|indigo/i.test(css));

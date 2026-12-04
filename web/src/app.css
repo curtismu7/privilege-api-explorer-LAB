@@ -96,6 +96,8 @@
   .shell-bar { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 16px; gap: var(--s-2); }
   .shell-bar > .shell-brand > [data-shell-mode],
   .shell-bar .top-menu__row > .seg[role="group"][aria-label="Mode"] { display: none; }
+  .shell-bar .sheet-mode-switch { display: inline-flex; flex-wrap: nowrap; }
+  .shell-bar .sheet-mode-switch > button { flex: 1; white-space: nowrap; }
   .shell-bar .top-menu__row > .hide-sm { display: none; }
 }
 main, .foot { max-width: min(100%, 2200px); margin: 0 auto; }

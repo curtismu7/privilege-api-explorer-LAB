@@ -57,7 +57,8 @@ test("App.jsx reads the shared shelf data once and presents this lab's VerifyBad
   const here = path.dirname(fileURLToPath(import.meta.url));
   const src = fs.readFileSync(path.join(here, "App.jsx"), "utf8");
   expect(src.match(/fetch\("\/api\/shelf"/g)).toHaveLength(1);
-  expect(src).toContain("function HeaderExtras({ mode, say, verification })");
+  expect(src).toContain("function HeaderExtras({ mode, realAllowed, onModeChange, say, verification })");
+  expect(src).toContain("<HeaderExtras mode={mode} realAllowed={realOk} onModeChange={setMode}");
   expect(src).toContain('demo.id === "privilege-api-explorer"');
   const entry = JSON.parse(fs.readFileSync(path.join(here, "..", "..", "docs", "shelf-entry.json"), "utf8"));
   expect(entry.demos.map((d) => d.id)).toContain("privilege-api-explorer");
