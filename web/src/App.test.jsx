@@ -152,6 +152,26 @@ test("compact Help selection opens Help, closes the sheet and restores Menu focu
   await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
 });
 
+test("compact Talk track restores Menu focus when its dialog closes", async () => {
+  fakeApi();
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  // Chromium may run the legacy restoration frame before the dialog commits.
+  // Hold synthetic frames to exercise that ordering deterministically.
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1);
+  for (const dismissal of ["Close", "Escape"]) {
+    await user.click(screen.getByTestId("menu-button"));
+    await user.click(within(screen.getByTestId("menu-sheet")).getByRole("button", { name: "Talk track" }));
+    const dialog = await screen.findByRole("dialog", { name: "Talk track" });
+    await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
+    if (dismissal === "Close") await user.click(within(dialog).getAllByRole("button", { name: "Close", exact: true })[0]);
+    else await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Talk track" })).toBeNull());
+    await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+  }
+});
+
 test("sheet Mode controls do not advertise unsupported keyboard shortcuts", async () => {
   fakeApi();
   render(<App />);

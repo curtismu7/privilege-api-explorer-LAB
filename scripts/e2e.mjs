@@ -233,7 +233,17 @@ try {
   await page.getByRole('button', { name: 'Talk track', exact: true }).click();
   await page.getByTestId('talk-track-dialog').waitFor();
   await page.keyboard.press('Escape');
+  await page.getByTestId('talk-track-dialog').waitFor({ state: 'detached' });
   check((await page.getByTestId('menu-sheet').count()) === 0, 'a sheet tool closes its sheet');
+  check(await page.getByTestId('menu-button').evaluate((el) => el === document.activeElement), 'Escape from a sheet-opened Talk track restores Menu focus');
+  await page.setViewportSize({ width: 375, height: 900 });
+  await openSheet();
+  await page.getByRole('button', { name: 'Talk track', exact: true }).click();
+  await page.getByTestId('talk-track-dialog').waitFor();
+  await page.getByTestId('talk-track-dialog').locator('.fd-close-btn').click();
+  await page.getByTestId('talk-track-dialog').waitFor({ state: 'detached' });
+  check(await page.getByTestId('menu-button').evaluate((el) => el === document.activeElement), 'Close from a sheet-opened Talk track restores Menu focus');
+  await page.setViewportSize({ width: 1100, height: 900 });
   await layout('audit-1100-light');
   await page.getByTestId('page-diagram').click();
   check(await page.getByTestId('page-diagram').evaluate((el) => el === document.activeElement), 'desktop tab click retains the selected tab focus');
