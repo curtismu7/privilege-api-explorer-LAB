@@ -54,7 +54,12 @@ export default function CompactTopMenu({ children, shelfUrl, ...props }) {
         // The compact Menu's pointer-down can blur its destination before its
         // own media change event arrives; that is no longer a desktop transition.
         if (document.activeElement === menu()) return;
-        frame = requestAnimationFrame(() => menu()?.focus({ preventScroll: true }));
+        const outgoing = document.activeElement;
+        frame = requestAnimationFrame(() => {
+          // A later destination selection can occur between this media event
+          // and its frame; only restore Menu if that selection did not happen.
+          if (!media.matches && (document.activeElement === document.body || document.activeElement === outgoing)) menu()?.focus({ preventScroll: true });
+        });
       }
     };
     breakpoint();

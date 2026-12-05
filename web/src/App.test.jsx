@@ -142,6 +142,27 @@ test("a focused desktop destination moves to Menu when navigation becomes compac
   await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
 });
 
+test("a queued compact resize cannot steal focus from a later desktop destination", async () => {
+  fakeApi();
+  const resizeNavigation = stubNavigationMedia();
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  const frames = [];
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => { frames.push(callback); return frames.length; });
+  const origin = await screen.findByTestId("page-explorer");
+  origin.focus();
+  await act(async () => { resizeNavigation(false); });
+  const queued = frames.shift();
+  expect(queued).toBeTypeOf("function");
+  const destination = screen.getByTestId("page-connections");
+  await user.click(destination);
+  expect(destination).toHaveFocus();
+  await act(async () => { queued(); });
+  expect(destination).toHaveFocus();
+  expect(window.location.hash).toBe("#/connections");
+});
+
 test("a stale compact-to-desktop callback cannot steal focus from a later compact resize", async () => {
   fakeApi();
   const resizeNavigation = stubNavigationMedia();
