@@ -66,12 +66,17 @@ test('rule 17: the diagram is diagram-studio/1 data in server/diagrams, validate
   assert.ok(!/Rule 17 gap/.test(read('CLAUDE.md') + read('README.md') + read('CHANGELOG.md').split('## ')[1]), 'no gap note is left in the current docs');
 });
 
-test('app CSS follows the CSS standard: tokens only, no dark-mode media query, no forced priority, no italics, breakpoints 600 and 900 only, no purple, shared stylesheet first', () => {
+test('app CSS follows the CSS standard: tokens only, no dark-mode media query, no forced priority, no italics, canonical compact breakpoints, no purple, shared stylesheet first', () => {
   const css = read('web/src/app.css');
   assert.ok(!/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/.test(css), 'no colour literal');
   assert.ok(!/prefers-color-scheme/.test(css)); assert.ok(!/!important/.test(css)); assert.ok(!/font-style:\s*italic/.test(css));
-  const widths = [...css.matchAll(/@media \((?:max|min)-width: (\d+)px\)/g)].map((m) => m[1]);
-  assert.ok(widths.every((w) => w === '600' || w === '900'), widths.join());
+  const queries = [...css.matchAll(/@media ([^\n{]+)/g)].map((m) => m[1]);
+  const widths = queries.flatMap((q) => [...q.matchAll(/(?:max|min)-width: (\d+)px/g)].map((m) => Number(m[1])));
+  // Compact ranges use endpoint n / n-1 pairs. The two pre-existing 600px page-layout queries remain allowed.
+  const allowed = new Set([599, 600, 767, 768, 939, 940, 1199, 1200, 1399, 1400, 1799, 1800]);
+  assert.ok(widths.every((w) => allowed.has(w)), widths.join());
+  assert.ok(queries.some((q) => q.includes('min-width: 940px')), '940px starts desktop navigation');
+  assert.ok(queries.some((q) => q.includes('max-width: 599px')), '600px starts phone navigation');
   assert.ok(!/purple|violet|magenta|indigo/i.test(css));
   assert.ok(!fs.existsSync(path.join(root, 'web/src/styles.css')), 'the old stylesheet with its own palette is gone');
   const main = read('web/src/main.jsx');

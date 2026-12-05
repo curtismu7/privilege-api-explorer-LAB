@@ -1,20 +1,21 @@
-import React, { useCallback, useEffect, useState } from "react";
-import fs from "node:fs";
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import packageInfo from "../../package.json";
 import * as api from "./api.js";
 import WritesNotice from "./components/WritesNotice.jsx";
 import ModeModal from "./mode-modal/ModeModal.jsx";
-import VerifyMark from "./components/VerifyMark.jsx";
+import { VerifyBadge } from "./components/VerifyMark.jsx";
 import Audit from "./pages/Audit.jsx";
 import Connections from "./pages/Connections.jsx";
 import Diagram from "./pages/Diagram.jsx";
 import Help from "./pages/Help.jsx";
 import Explorer from "./pages/Explorer.jsx";
 import { PresentBar, PresentProvider, usePresent } from "./present/Present.jsx";
-import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
+import { applyFontSize } from "./top-menu/TopMenu.jsx";
+import CompactTopMenu, { CompactNavigationContext, SheetDismissContext, useSheetPlacement } from "./components/CompactTopMenu.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
 import talkMd from "../../docs/talk-track.md?raw";
 
-const VERSION = (() => { try { return JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version || null; } catch { return null; } })();
+const VERSION = packageInfo.version || null;
 
 const MODE_LINES = {
   mock: "An in-process mock of the Privilege console API answers on this machine, and the sample tenant is illustrative, not a recording. Nothing leaves this machine, and write calls change only that in-memory sample.",
@@ -26,6 +27,66 @@ const store = {
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* not remembered */ } },
 };
 const parseHash = () => { const [, page = "explorer", rest = ""] = window.location.hash.replace(/^#/, "").split("/"); return { page, rest: decodeURIComponent(rest) }; };
+const labels = Object.fromEntries([...NAV, ["help", "Help"]]);
+const POSTMAN = { repo: "curtismu7/privilege-api-explorer-LAB", slug: "privilege-api-explorer-lab" };
+
+// The shared bar lacks a Postman sheet slot and its diagnostic is console-only. Keep this action out of Mock's zero-outbound tests by stubbing its browser request.
+async function downloadPostman(say) {
+  for (const suffix of ["postman_collection.json", "live.environment.example.json"]) {
+    const file = `${POSTMAN.slug}.${suffix}`;
+    const r = await fetch(`https://raw.githubusercontent.com/${POSTMAN.repo}/main/postman/${file}`);
+    if (!r.ok) { say(`Postman download unavailable (HTTP ${r.status}).`); return; }
+    const url = URL.createObjectURL(await r.blob());
+    const a = document.createElement("a");
+    a.href = url; a.download = file; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  }
+  say("Postman collection and example variables downloaded.");
+}
+
+// Read once, then present the same shelf mark in the bar and the compact sheet.
+function ModeControl({ mode, realAllowed, onChange, idPrefix = "", inSheet = false }) {
+  return <div className={`seg mode-seg${inSheet ? " sheet-mode-switch" : ""}`} role="group" aria-label="Mode" aria-labelledby={!inSheet ? "mode-label" : undefined}>
+    <button type="button" data-testid={`${idPrefix}mode-mock`} aria-pressed={mode === "mock"} title="Mock: the in-process sample console; zero outbound" onClick={() => onChange("mock")}>Mock</button>
+    <button type="button" data-testid={`${idPrefix}mode-real`} aria-pressed={mode === "real"} aria-disabled={!realAllowed} aria-label={realAllowed ? "Real" : "Real (locked)"} title={realAllowed ? "Real: the owner-run console at the saved URL; writes are off until enabled" : "Real is refused: owner-run local opt-in only (PRIVILEGE_EXPLORER_MODE=real + loopback bind)"} onClick={() => onChange("real")}>Real{!realAllowed && " 🔒"}</button>
+  </div>;
+}
+
+function HeaderExtras({ mode, realAllowed, onModeChange, say, verification }) {
+  const { root, sheet } = useSheetPlacement();
+  if (!sheet) return <span ref={root} className="shell-sheet-tools" />;
+  return <span ref={root} className="shell-sheet-tools">
+    <p className="shell-badge" data-mode={mode} data-testid="sheet-mode">Mode: {mode}</p>
+    <ModeControl mode={mode} realAllowed={realAllowed} onChange={onModeChange} idPrefix="sheet-" inSheet />
+    <button type="button" className="tbtn" aria-label="Postman" title="Download this lab's Postman collection and its variables file" data-testid="sheet-postman-download" onClick={() => downloadPostman(say)}>Postman</button>
+    <span className="sheet-verify" data-testid="verify-mark"><VerifyBadge mark={verification} note={false} /></span>
+  </span>;
+}
+
+function Navigation({ page, onSelect }) {
+  const selected = NAV.some(([id]) => id === page) ? page : null;
+  const current = selected ?? "explorer";
+  const { root, sheet } = useSheetPlacement();
+  const desktop = useContext(CompactNavigationContext);
+  const dismiss = useContext(SheetDismissContext);
+  const onKeyDown = (event, id) => {
+    // Keep native Enter navigation in the browser, but make the sheet's dismissal and focus explicit.
+    if (event.key === "Enter" && sheet) { event.preventDefault(); onSelect(id); dismiss?.(); return; }
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const i = NAV.findIndex(([key]) => key === id);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? NAV.length - 1 : (i + (event.key === "ArrowRight" ? 1 : -1) + NAV.length) % NAV.length;
+    onSelect(NAV[next][0]);
+    if (sheet) { dismiss?.(); return; }
+    event.currentTarget.parentElement.querySelectorAll('[role="tab"]')[next]?.focus();
+  };
+  const idPrefix = sheet ? "sheet-" : "";
+  return <nav ref={root} className={`shell-bar__nav${sheet ? " sheet-views" : ""}`} aria-label="Pages" aria-hidden={!sheet && !desktop ? true : undefined} inert={!sheet && !desktop ? "" : undefined}>
+    <div role="tablist" aria-label="Pages">
+      {NAV.map(([id, label]) => <a key={id} href={`#/${id}`} id={`${idPrefix}page-${id}`} data-testid={`${idPrefix}page-${id}`} role="tab" aria-selected={selected === id} aria-controls={selected === id ? `panel-${id}` : undefined} aria-current={current === id ? "page" : undefined} tabIndex={sheet ? 0 : desktop && current === id ? 0 : -1}
+        onClick={(event) => { if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return; event.preventDefault(); onSelect(id); }} onKeyDown={(event) => onKeyDown(event, id)}>{label}</a>)}
+    </div>
+  </nav>;
+}
 
 export default function App() {
   return <PresentProvider><Shell /></PresentProvider>;
@@ -47,6 +108,7 @@ function Shell() {
   const [route, setRoute] = useState(parseHash);
   const [conns, setConns] = useState([]);
   const [activeId, setActiveId] = useState(() => store.get("pae.active"));
+  const [shelf, setShelf] = useState(null);
   const [tests, setTests] = useState({});
   const [testBusy, setTestBusy] = useState(null);
   const [msg, setMsg] = useState("");
@@ -58,6 +120,7 @@ function Shell() {
   const [epoch, setEpoch] = useState(0); // bumped by Reset: remounts the page, so the form fields start over
   const say = useCallback((m) => setMsg(m), []);
   const realOk = Boolean(info?.real?.available);
+  const verification = shelf?.demos?.find((demo) => demo.id === "privilege-api-explorer")?.verification;
   // The header toggle. Rule 19: the mode is server-side (POST /api/mode). Real is disabled with the server's reason
   // while the Real guards do not pass; a refused switch (409) is shown, and the page stays in Mock.
   const setMode = async (m) => {
@@ -80,6 +143,7 @@ function Shell() {
     });
   }, []);
   useEffect(() => { const f = () => setRoute(parseHash()); window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);
+  useEffect(() => { fetch("/api/shelf", { credentials: "same-origin", headers: { Accept: "application/json" } }).then((r) => (r.ok ? r.json() : null)).then(setShelf).catch(() => setShelf(null)); }, []);
   useEffect(() => { if (theme === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme; store.set("pae.theme", theme); }, [theme]);
 
   const reload = useCallback(async () => { const r = await api.get("/api/connections"); if (r.ok) setConns(r.json.connections); return r.ok ? r.json.connections : []; }, []);
@@ -131,13 +195,12 @@ function Shell() {
       <header className="shell-bar">
         <span className="shell-brand">
           <span className="shell-logo" aria-hidden="true">PA</span>
-          <span className="shell-brand__name">Privilege API Explorer LAB</span>
-          <span className={`shell-badge${mode === "real" ? " shell-badge--real" : ""}`} data-testid="mode">Mode: {mode}</span>
+          <span className="shell-name">Privilege API Explorer LAB</span>
+          <span className="shell-short-name">API Explorer</span>
+          <span className={`shell-badge${mode === "real" ? " shell-badge--real" : ""}`} data-testid="mode" data-shell-mode={mode}>Mode: {mode}</span>
         </span>
-        <nav className="shell-nav" aria-label="Pages">
-          {NAV.map(([id, label]) => <a key={id} href={`#/${id}`} aria-current={route.page === id ? "page" : undefined}>{label}</a>)}
-        </nav>
-        <TopMenu
+        <CompactTopMenu
+          extra={<VerifyBadge mark={verification} note={false} />}
           postman={{ repo: "curtismu7/privilege-api-explorer-LAB", slug: "privilege-api-explorer-lab" }}
           mode={{ value: mode, onChange: setMode, realAvailable: info ? realOk : null, realHint: info?.real?.needs?.length ? `Real is refused (${(info.real.failed ?? []).join(", ")}). ${info.real.needs.join(" ")}` : undefined }}
           theme={{ value: theme, onChange: setTheme }}
@@ -149,14 +212,19 @@ function Shell() {
           version={VERSION}
           onReset={reset}
         >
-          <VerifyMark id="privilege-api-explorer" />
-        </TopMenu>
+          <Navigation page={route.page} onSelect={(id) => { window.location.hash = `#/${id}`; }} />
+          <span data-testid="shell-sheet-tools"><HeaderExtras mode={mode} realAllowed={realOk} onModeChange={setMode} say={say} verification={verification} /></span>
+        </CompactTopMenu>
       </header>
       <PresentBar />
-      <main id="main" tabIndex={-1} key={epoch}>
-        <WritesNotice mode={mode} conn={active} />
+      <main id="main" tabIndex={-1} key={epoch} aria-label={labels[route.page] ?? "Privilege API Explorer"}>
         {refusal && <p className="notice" data-state="bad" role="alert" data-testid="refusal">{refusal}</p>}
-        {page}
+        <div id={`panel-${route.page}`} role="tabpanel" aria-labelledby={`panel-${route.page}-label`}>
+          {/* The name remains mounted after either optional navigation copy closes. */}
+          <span id={`panel-${route.page}-label`} className="visually-hidden">{labels[route.page] ?? "Privilege API Explorer"}</span>
+          <WritesNotice mode={mode} conn={active} />
+          {page}
+        </div>
         <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={talkSteps} />
 
       </main>

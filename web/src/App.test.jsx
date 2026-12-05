@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -7,9 +7,297 @@ import { Result, methodHint } from "./pages/Explorer.jsx";
 import { setJsonView } from "./components/JsonPane.jsx";
 import { conn, fakeApi, REAL_OK, REAL_REFUSED } from "./test-helpers.js";
 
-beforeEach(() => { setJsonView("form"); try { sessionStorage.clear(); } catch { /* none */ } window.location.hash = ""; try { localStorage.clear(); } catch { /* none */ } delete document.documentElement.dataset.present; });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); try { sessionStorage.clear(); } catch { /* none */ } });
+beforeEach(() => { setJsonView("form"); try { sessionStorage.clear(); } catch { /* none */ } window.location.hash = ""; try { localStorage.clear(); } catch { /* none */ } delete document.documentElement.dataset.present; if (!globalThis.matchMedia) vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} })); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); try { sessionStorage.clear(); } catch { /* none */ } });
 const go = (h) => { window.location.hash = h; window.dispatchEvent(new HashChangeEvent("hashchange")); };
+const NAV = [["explorer", "Explorer"], ["connections", "Connections"], ["audit", "Audit"], ["diagram", "Diagram"]];
+const stubNavigationMedia = () => {
+  const queries = new Map();
+  globalThis.matchMedia = (query) => {
+    if (!queries.has(query)) queries.set(query, { matches: query === "(min-width: 940px)", listeners: new Set(), addEventListener(type, fn) { if (type === "change") this.listeners.add(fn); }, removeEventListener(type, fn) { this.listeners.delete(fn); }, dispatchEvent(event) { this.listeners.forEach((fn) => fn(event)); return true; } });
+    return queries.get(query);
+  };
+  return (desktop) => { const query = queries.get("(min-width: 940px)"); query.matches = desktop; const event = new Event("change"); Object.defineProperties(event, { matches: { value: desktop }, media: { value: "(min-width: 940px)" } }); query.dispatchEvent(event); };
+};
+
+test("final navigation keeps each page named after compact Menu selection and Escape", async () => {
+  fakeApi();
+  const resizeNavigation = stubNavigationMedia();
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  expect(document.querySelector('header > [aria-label="Pages"]')).toBeNull();
+  expect(screen.getByTestId("menu-button")).toBeInTheDocument();
+  expect(screen.queryByTestId("mode-select")).toBeNull();
+  expect(screen.getByTestId("view-menu")).toBeInTheDocument();
+  await user.click(screen.getByTestId("menu-button"));
+  expect(screen.getByTestId("mode-seg")).toHaveAttribute("aria-label", "Mode");
+  expect(screen.getByTestId("mode")).toHaveTextContent("Mode: mock");
+  expect(screen.getByTestId("sheet-mode")).toHaveTextContent("Mode: mock");
+  expect(screen.getByTestId("postman-download")).toBeInTheDocument();
+  expect(screen.getByTestId("sheet-postman-download")).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  for (const [id, heading] of NAV) {
+    if (id !== "explorer") {
+      await user.click(screen.getByTestId("menu-button"));
+      await user.click(screen.getByTestId(`sheet-page-${id}`));
+    }
+    const panel = await screen.findByRole("tabpanel");
+    expect(panel).toHaveAttribute("id", `panel-${id}`);
+    expect(panel).toHaveAttribute("aria-labelledby", `panel-${id}-label`);
+    expect(document.getElementById(`panel-${id}-label`)).toHaveTextContent(heading);
+    expect(panel).not.toHaveAttribute("hidden");
+    if (id !== "explorer") expect(document.querySelector(`[data-testid="page-${id}"][aria-controls="panel-${id}"]`)).toBeInTheDocument();
+    expect(document.getElementById(`panel-${id}-label`).isConnected).toBe(true);
+  }
+  await user.click(screen.getByTestId("menu-button"));
+  expect(screen.getByTestId("menu-sheet")).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
+  await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+  expect(await screen.findByRole("tabpanel", { name: "Diagram" })).toBeInTheDocument();
+  await user.click(screen.getByTestId("menu-button"));
+  expect(screen.getByTestId("sheet-page-diagram")).toHaveAttribute("aria-controls", "panel-diagram");
+  await user.keyboard("{Escape}");
+  const ids = [...document.querySelectorAll("[id]")].map((node) => node.id);
+  expect(ids).toHaveLength(new Set(ids).size);
+  await act(async () => { resizeNavigation(false); });
+  expect(document.querySelector('.top-menu__row > [aria-label="Pages"]')).toBeInTheDocument();
+});
+
+test("clicking Menu a second time closes the sheet without reopening it", async () => {
+  fakeApi();
+  const resizeNavigation = stubNavigationMedia();
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  await user.click(screen.getByTestId("menu-button"));
+  expect(screen.getByTestId("menu-sheet")).toBeInTheDocument();
+  await user.click(screen.getByTestId("menu-button"));
+  await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
+  await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+  await act(async () => { resizeNavigation(false); });
+});
+
+test("desktop destination clicks leave focus on the selected tab instead of Menu", async () => {
+  fakeApi();
+  const resizeNavigation = stubNavigationMedia();
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  await act(async () => { resizeNavigation(false); });
+  const destination = await screen.findByTestId("page-connections");
+  await user.click(destination);
+  expect(destination).toHaveFocus();
+  expect(window.location.hash).toBe("#/connections");
+  await act(async () => { resizeNavigation(true); });
+});
+
+test("compact keyboard destination selection closes the sheet and retains the selected control", async () => {
+  fakeApi();
+  const resizeNavigation = stubNavigationMedia();
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  for (const key of ["{ArrowRight}", "{End}", "{Home}"]) {
+    await user.click(screen.getByTestId("menu-button"));
+    const current = screen.getByTestId("menu-sheet").querySelector('[aria-selected="true"]');
+    current.focus();
+    await user.keyboard(key);
+    await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
+    await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+  }
+  await user.click(screen.getByTestId("menu-button"));
+  await screen.getByTestId("sheet-page-connections").focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
+  await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+  expect(window.location.hash).toBe("#/connections");
+  await act(async () => { resizeNavigation(false); });
+});
+
+test("CSS-hidden native blur before the compact media event retains the outgoing destination focus", async () => {
+  fakeApi();
+  const resizeNavigation = stubNavigationMedia();
+  render(<App />);
+  await userEvent.setup().click(await screen.findByTestId("mode-modal-ok"));
+  const destination = await screen.findByTestId("page-connections");
+  destination.focus();
+  destination.style.display = "none";
+  destination.blur();
+  expect(document.activeElement).toBe(document.body);
+  await act(async () => { resizeNavigation(false); });
+  await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+});
+
+test("a focused desktop destination moves to Menu when navigation becomes compact", async () => {
+  fakeApi();
+  const resizeNavigation = stubNavigationMedia();
+  render(<App />);
+  await userEvent.setup().click(await screen.findByTestId("mode-modal-ok"));
+  const destination = await screen.findByTestId("page-connections");
+  destination.focus();
+  expect(destination).toHaveFocus();
+  await act(async () => { resizeNavigation(false); });
+  await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+});
+
+test("a queued compact resize cannot steal focus from a later desktop destination", async () => {
+  fakeApi();
+  const resizeNavigation = stubNavigationMedia();
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  const frames = [];
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => { frames.push(callback); return frames.length; });
+  const origin = await screen.findByTestId("page-explorer");
+  origin.focus();
+  await act(async () => { resizeNavigation(false); });
+  const queued = frames.shift();
+  expect(queued).toBeTypeOf("function");
+  const destination = screen.getByTestId("page-connections");
+  await user.click(destination);
+  expect(destination).toHaveFocus();
+  await act(async () => { queued(); });
+  expect(destination).toHaveFocus();
+  expect(window.location.hash).toBe("#/connections");
+});
+
+test("a stale compact-to-desktop callback cannot steal focus from a later compact resize", async () => {
+  fakeApi();
+  const resizeNavigation = stubNavigationMedia();
+  render(<App />);
+  await userEvent.setup().click(await screen.findByTestId("mode-modal-ok"));
+  const destination = await screen.findByTestId("page-explorer");
+  destination.focus();
+  await act(async () => { resizeNavigation(true); resizeNavigation(false); });
+  await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+  await waitFor(() => expect(destination).not.toHaveFocus());
+});
+
+test("compact Help selection opens Help, closes the sheet and restores Menu focus", async () => {
+  fakeApi();
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  await user.click(screen.getByTestId("menu-button"));
+  await user.click(within(screen.getByTestId("menu-sheet")).getByRole("link", { name: "Help" }));
+  expect(await screen.findByText("Part 1 — in the Privilege console")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
+  await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+});
+
+test("compact Talk track restores Menu focus when its dialog closes", async () => {
+  fakeApi();
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  // Chromium may run the legacy restoration frame before the dialog commits.
+  // Hold synthetic frames to exercise that ordering deterministically.
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1);
+  for (const dismissal of ["Close", "Escape"]) {
+    await user.click(screen.getByTestId("menu-button"));
+    await user.click(within(screen.getByTestId("menu-sheet")).getByRole("button", { name: "Talk track" }));
+    const dialog = await screen.findByRole("dialog", { name: "Talk track" });
+    await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
+    if (dismissal === "Close") await user.click(within(dialog).getAllByRole("button", { name: "Close", exact: true })[0]);
+    else await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Talk track" })).toBeNull());
+    await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+  }
+});
+
+test("compact Present, Reset and an unrelated later dialog keep Menu focus ownership", async () => {
+  fakeApi();
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  for (const name of ["Present", "Reset"]) {
+    await user.click(screen.getByTestId("menu-button"));
+    await user.click(within(screen.getByTestId("menu-sheet")).getByRole("button", { name, exact: true }));
+    await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
+    await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+    const unrelated = document.createElement("div");
+    unrelated.setAttribute("role", "dialog");
+    document.body.append(unrelated);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    unrelated.remove();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByTestId("menu-button")).toHaveFocus();
+  }
+});
+
+test("sheet Mode controls do not advertise unsupported keyboard shortcuts", async () => {
+  fakeApi();
+  render(<App />);
+  await userEvent.setup().click(await screen.findByTestId("mode-modal-ok"));
+  await userEvent.setup().click(screen.getByTestId("menu-button"));
+  for (const id of ["sheet-mode-mock", "sheet-mode-real"]) {
+    expect(screen.getByTestId(id)).not.toHaveAttribute("aria-keyshortcuts");
+    expect(screen.getByTestId(id).getAttribute("title")).not.toMatch(/\([MR]\)$/);
+  }
+});
+
+test("Help and unknown routes retain navigation without a false selected tab relationship", async () => {
+  fakeApi({ real: REAL_REFUSED });
+  render(<App />);
+  await userEvent.setup().click(await screen.findByTestId("mode-modal-ok"));
+  for (const hash of ["#/help", "#/not-a-page"]) {
+    go(hash);
+    const current = await screen.findByTestId("page-explorer");
+    await waitFor(() => expect(current).toHaveAttribute("tabIndex", "0"));
+    expect(current).toHaveAttribute("aria-selected", "false");
+    expect(document.querySelectorAll('.top-menu__row > [aria-label="Pages"] [tabindex="0"]')).toHaveLength(1);
+    expect(document.querySelector('[role="tabpanel"]')).toHaveTextContent(hash === "#/help" ? "Help: configure the Privilege side" : "Privilege API Explorer");
+    for (const tab of document.querySelectorAll('.top-menu__row [role="tab"][aria-selected="true"]')) {
+      expect(document.getElementById(tab.getAttribute("aria-controls"))).not.toBeNull();
+    }
+  }
+});
+
+test("the compact sheet exposes the same guarded Mock/Real switches as the bar", async () => {
+  const state = fakeApi({ real: REAL_REFUSED });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  await user.click(screen.getByTestId("menu-button"));
+  const sheet = screen.getByTestId("menu-sheet");
+  expect(within(sheet).getByTestId("sheet-mode-mock")).toHaveAttribute("aria-pressed", "true");
+  expect(within(sheet).getByTestId("sheet-mode-real")).toHaveAttribute("aria-disabled", "true");
+  expect(within(sheet).getByTestId("sheet-mode-real")).toHaveAttribute("title", expect.stringContaining("Real is refused"));
+  await user.keyboard("{r}");
+  expect(state.calls.some((c) => c.url === "/api/mode")).toBe(false);
+  expect(within(sheet).getByTestId("sheet-mode-mock")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("desktop and sheet destination IDs are unique in each placement and across breakpoint changes", async () => {
+  fakeApi();
+  const resizeNavigation = stubNavigationMedia();
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  const checkIds = (open) => {
+    const ids = [...document.querySelectorAll("[id]")].map((node) => node.id);
+    expect(ids).toHaveLength(new Set(ids).size);
+    expect(document.querySelector(".sheet #page-explorer")).toBeNull();
+    for (const id of NAV.map(([key]) => key)) expect(document.querySelectorAll(`[data-testid="sheet-page-${id}"]`)).toHaveLength(open ? 1 : 0);
+  };
+  await user.click(screen.getByTestId("menu-button"));
+  checkIds(true);
+  expect(document.getElementById("sheet-page-explorer")).toHaveAttribute("aria-controls", "panel-explorer");
+  await user.keyboard("{Escape}");
+  checkIds(false);
+  await act(async () => { resizeNavigation(false); });
+  expect(await screen.findByTestId("page-explorer")).toHaveAttribute("aria-controls", "panel-explorer");
+  checkIds(false);
+  await user.click(screen.getByTestId("menu-button"));
+  checkIds(true);
+  await act(async () => { resizeNavigation(true); });
+
+  await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
+  checkIds(false);
+  await waitFor(() => expect(screen.getByTestId("page-explorer")).toHaveFocus());
+});
 
 test("skip link, nav and modal: Mock is the default, the modal says what is simulated, and the old banner is gone", async () => {
   fakeApi();
@@ -26,7 +314,13 @@ test("skip link, nav and modal: Mock is the default, the modal says what is simu
   await userEvent.setup().click(screen.getByTestId("mode-modal-ok"));
   expect(screen.queryByTestId("mode-modal")).toBeNull();
   expect(screen.getByTestId("mode")).toHaveTextContent("Mode: mock");
-  for (const label of ["Explorer", "Connections", "Audit", "Diagram"]) expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
+  const navigationGroups = [...document.querySelectorAll('nav[aria-label="Pages"]')];
+  expect(navigationGroups).toHaveLength(1);
+  expect(navigationGroups.filter((node) => node.closest(".top-menu__row"))).toHaveLength(1);
+  for (const label of ["Explorer", "Connections", "Audit", "Diagram"]) {
+    expect(screen.getAllByRole("tab", { name: label, hidden: true })).toHaveLength(1);
+    expect(navigationGroups.flatMap((node) => [...node.querySelectorAll('[role="tab"]')]).filter((node) => node.textContent === label)).toHaveLength(1);
+  }
 });
 
 test("the Explorer page: search box, filters, and the operation list render", async () => {
@@ -161,10 +455,11 @@ test("Connections: writes are off by default and the switch is shown per connect
   expect(card.querySelector('input[type="checkbox"]').checked).toBe(false);
 });
 
-test("Real refused: the toggle is disabled with the server's reason and the page stays in Mock", async () => {
+test("Real refused: the toggle is locked with the server's reason and the page stays in Mock", async () => {
   fakeApi({ real: REAL_REFUSED });
   render(<App />);
-  await waitFor(() => expect(screen.getByTestId("mode-select").querySelector('option[value="real"]').disabled).toBe(true));
+  await waitFor(() => expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-disabled", "true"));
+  expect(screen.getByTestId("mode-real")).toHaveAttribute("title", expect.stringContaining("PRIVILEGE_EXPLORER_MODE=real"));
   expect(screen.getByTestId("mode")).toHaveTextContent("Mode: mock");
 });
 
@@ -172,10 +467,10 @@ test("Real allowed: pressing the toggle switches mode, the modal follows with RE
   fakeApi({ conns: [conn()] });
   const user = userEvent.setup();
   render(<App />);
-  await waitFor(() => expect(screen.getByTestId("mode-select").querySelector('option[value="real"]').disabled).toBe(false));
+  await waitFor(() => expect(screen.getByTestId("mode-real")).not.toHaveAttribute("aria-disabled", "true"));
   await user.click(await screen.findByTestId("mode-modal-ok")); // the MOCK modal, dismissed
-  await user.selectOptions(screen.getByTestId("mode-select"), "real");
-  expect(screen.getByTestId("mode")).toHaveTextContent("Mode: real");
+  await user.click(screen.getByTestId("mode-real"));
+  await waitFor(() => expect(screen.getByTestId("mode")).toHaveTextContent("Mode: real"));
   const modal = await screen.findByTestId("mode-modal");
   expect(modal).toHaveAttribute("data-mode", "real");
   expect(modal).toHaveTextContent("REAL");
@@ -194,7 +489,7 @@ test("the lists follow the server's `mock` flag: a loopback desktop console is a
   await waitFor(() => expect(screen.getAllByTestId("conn-card").length).toBe(1));
   expect(screen.getByTestId("conn-card")).toHaveTextContent("Mock console (sample tenant)");
   await user.click(await screen.findByTestId("mode-modal-ok"));
-  await user.selectOptions(screen.getByTestId("mode-select"), "real");
+  await user.click(screen.getByTestId("mode-real"));
   await waitFor(() => expect(screen.getByTestId("conn-card")).toHaveTextContent("Desktop console"));
   expect(screen.getAllByTestId("conn-card").length).toBe(1);
 });
@@ -216,7 +511,7 @@ test("when /api/info fails the mode is not known: no modal at all, and Real stay
   fakeApi({ handlers: { "GET /api/info": (_b, _s, json) => json(500, { error: "internal_error" }) } });
   render(<App />);
   await screen.findByTestId("mode");
-  await waitFor(() => expect(screen.getByTestId("mode-select").querySelector('option[value="real"]').disabled).toBe(true));
+  await waitFor(() => expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-disabled", "true"));
   await new Promise((r) => setTimeout(r, 50));
   expect(screen.queryByTestId("mode-modal")).toBeNull();
 });
