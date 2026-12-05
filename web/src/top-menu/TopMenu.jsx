@@ -140,8 +140,8 @@ export default function TopMenu({
           ))}
         </div>
         <span role="group" aria-label="Font size stepper" data-testid={`${idPrefix}-font-stepper`}>
-          <button type="button" aria-label="Smaller text" disabled={fontValue === "S"} onClick={() => fontSize?.onChange(fontValue === "L" ? "M" : "S")}>A−</button>
-          <button type="button" aria-label="Larger text" disabled={fontValue === "L"} onClick={() => fontSize?.onChange(fontValue === "M" ? "L" : "M")}>A+</button>
+          <button type="button" aria-label="A−, smaller text" disabled={fontValue === "S"} onClick={() => fontSize?.onChange(fontValue === "L" ? "M" : "S")}>A−</button>
+          <button type="button" aria-label="A+, larger text" disabled={fontValue === "L"} onClick={() => fontSize?.onChange(fontValue === "M" ? "L" : "M")}>A+</button>
         </span>
       </div>
     </>
