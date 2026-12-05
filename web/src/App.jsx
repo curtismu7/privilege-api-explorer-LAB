@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import fs from "node:fs";
+import packageInfo from "../../package.json";
 import * as api from "./api.js";
 import WritesNotice from "./components/WritesNotice.jsx";
 import ModeModal from "./mode-modal/ModeModal.jsx";
@@ -15,7 +15,7 @@ import CompactTopMenu, { CompactNavigationContext, SheetDismissContext, useSheet
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
 import talkMd from "../../docs/talk-track.md?raw";
 
-const VERSION = (() => { try { return JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version || null; } catch { return null; } })();
+const VERSION = packageInfo.version || null;
 
 const MODE_LINES = {
   mock: "An in-process mock of the Privilege console API answers on this machine, and the sample tenant is illustrative, not a recording. Nothing leaves this machine, and write calls change only that in-memory sample.",

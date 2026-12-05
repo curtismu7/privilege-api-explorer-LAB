@@ -110,6 +110,15 @@ try {
   check((await page.getByRole('heading', { name: 'Explorer', exact: true }).count()) === 1 && (await page.getByTestId('search').count()) === 0, 'the empty state asks for a connection');
   await shot('empty-1600-light');
   await page.getByTestId('mode-modal-ok').click();
+  await page.getByTestId('version').click();
+  check((await page.getByTestId('release-notes').textContent()).includes('Version 0.1.0'), 'desktop Version opens the About dialog from the production bundle');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 900, height: 950 });
+  await openSheet();
+  await page.getByRole('button', { name: '0.1.0', exact: true }).click();
+  check((await page.getByTestId('release-notes').textContent()).includes('Version 0.1.0'), 'compact Version opens the About dialog from the production bundle');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1600, height: 950 });
   await page.waitForFunction(() => [...document.querySelectorAll('a')].some((el) => el.id === 'page-explorer') && document.querySelector('#panel-explorer-label'));
   await page.getByTestId('page-connections').focus();
   await page.setViewportSize({ width: 900, height: 950 });
