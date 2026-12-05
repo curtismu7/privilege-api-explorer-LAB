@@ -22,7 +22,8 @@ export default function CompactTopMenu({ children, shelfUrl, ...props }) {
   const sheet = () => root.current?.querySelector('[data-testid="menu-sheet"]');
   const focusedDestination = useRef(false);
   const dismissRef = useRef(null);
-  const dialogFocusRef = useRef(false);
+  const toolOpenerRef = useRef(null);
+  const toolDialogRef = useRef(null);
   const dismiss = (focusMenu = true) => {
     if (!sheet()) return false;
     const destination = focusMenu || !desktopNavigation()
@@ -69,16 +70,33 @@ export default function CompactTopMenu({ children, shelfUrl, ...props }) {
       // The Menu button owns its own toggle; synthesizing a click on it from here would be re-entrant.
       if (openSheet && !openSheet.contains(event.target) && !menu()?.contains(event.target)) dismiss();
     };
-    const restoreAfterTool = () => {
-      if (sheet()?.contains(document.activeElement) && document.activeElement?.matches(".sheet__tools button")) {
-        // The opener is unmounted before the dialog closes, so FloatingDialog cannot restore it.
-        dialogFocusRef.current = true;
+    const restoreAfterTool = (event) => {
+      const opener = event.target.closest?.(".sheet__tools button");
+      if (!opener || !sheet()?.contains(opener)) return;
+      if (opener.textContent !== "Talk track") {
+        // Immediate actions close their opener without opening a floating panel.
+        setTimeout(() => menu()?.focus({ preventScroll: true }), 0);
+        return;
       }
+      // Only this action's Talk track may restore focus when it closes. The
+      // panel takes focus in an effect after this click's DOM mutations.
+      toolOpenerRef.current = opener;
+      toolDialogRef.current = null;
+      setTimeout(() => {
+        if (!toolOpenerRef.current || toolDialogRef.current) return;
+        toolDialogRef.current = document.querySelector('[role="dialog"][aria-label="Talk track"]');
+        if (!toolDialogRef.current?.contains(document.activeElement)) {
+          toolDialogRef.current = null;
+          toolOpenerRef.current = null;
+          menu()?.focus({ preventScroll: true });
+        }
+      });
     };
-    const dialogObserver = new MutationObserver((changes) => {
-      if (!dialogFocusRef.current || !changes.some((change) => [...change.addedNodes, ...change.removedNodes].some((node) => node.nodeType === 1 && (node.matches?.('[role="dialog"]') || node.querySelector?.('[role="dialog"]'))))) return;
-      if (!document.querySelector('[role="dialog"]')) {
-        dialogFocusRef.current = false;
+    const dialogObserver = new MutationObserver(() => {
+      if (!toolOpenerRef.current || !toolDialogRef.current) return;
+      if (!toolDialogRef.current.isConnected || !toolDialogRef.current.contains(document.activeElement)) {
+        toolDialogRef.current = null;
+        toolOpenerRef.current = null;
         menu()?.focus({ preventScroll: true });
       }
     });

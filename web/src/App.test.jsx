@@ -172,6 +172,26 @@ test("compact Talk track restores Menu focus when its dialog closes", async () =
   }
 });
 
+test("compact Present, Reset and an unrelated later dialog keep Menu focus ownership", async () => {
+  fakeApi();
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByTestId("mode-modal-ok"));
+  for (const name of ["Present", "Reset"]) {
+    await user.click(screen.getByTestId("menu-button"));
+    await user.click(within(screen.getByTestId("menu-sheet")).getByRole("button", { name, exact: true }));
+    await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
+    await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+    const unrelated = document.createElement("div");
+    unrelated.setAttribute("role", "dialog");
+    document.body.append(unrelated);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    unrelated.remove();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByTestId("menu-button")).toHaveFocus();
+  }
+});
+
 test("sheet Mode controls do not advertise unsupported keyboard shortcuts", async () => {
   fakeApi();
   render(<App />);
@@ -183,7 +203,7 @@ test("sheet Mode controls do not advertise unsupported keyboard shortcuts", asyn
   }
 });
 
-test("Help and unknown routes keep a selected, keyboard-focusable desktop destination", async () => {
+test("Help and unknown routes retain navigation without a false selected tab relationship", async () => {
   fakeApi({ real: REAL_REFUSED });
   render(<App />);
   await userEvent.setup().click(await screen.findByTestId("mode-modal-ok"));
@@ -191,8 +211,12 @@ test("Help and unknown routes keep a selected, keyboard-focusable desktop destin
     go(hash);
     const current = await screen.findByTestId("page-explorer");
     await waitFor(() => expect(current).toHaveAttribute("tabIndex", "0"));
-    expect(current).toHaveAttribute("aria-selected", "true");
+    expect(current).toHaveAttribute("aria-selected", "false");
     expect(document.querySelectorAll('.top-menu__row > [aria-label="Pages"] [tabindex="0"]')).toHaveLength(1);
+    expect(document.querySelector('[role="tabpanel"]')).toHaveTextContent(hash === "#/help" ? "Help: configure the Privilege side" : "Privilege API Explorer");
+    for (const tab of document.querySelectorAll('.top-menu__row [role="tab"][aria-selected="true"]')) {
+      expect(document.getElementById(tab.getAttribute("aria-controls"))).not.toBeNull();
+    }
   }
 });
 

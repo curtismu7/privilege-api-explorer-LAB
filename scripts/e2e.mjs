@@ -129,6 +129,8 @@ try {
 
   await destination('help');
   check((await page.getByRole('heading', { name: 'Help: configure the Privilege side' }).count()) === 1, 'Help opens in the app');
+  check(await page.locator('[role="tab"][aria-selected="true"]').count() === 0 && await page.locator('[role="tabpanel"] h1').textContent() === 'Help: configure the Privilege side', 'Help has a named panel and no falsely selected destination tab');
+  check(await page.locator('[role="tab"][aria-selected="true"]').evaluateAll((tabs) => tabs.every((tab) => document.getElementById(tab.getAttribute('aria-controls')))), 'every selected destination tab references an existing panel');
   await page.getByTestId('talk-track-toggle').click();
   await page.getByTestId('talk-track-dialog').waitFor();
   check((await page.getByTestId('talk-track').textContent()).length > 20, 'Talk track opens beside the page');
@@ -225,7 +227,12 @@ try {
 
   await page.setViewportSize({ width: 1100, height: 900 });
   await openSheet();
+  await page.getByTestId('menu-sheet').getByRole('button', { name: 'Reset', exact: true }).click();
+  await page.getByTestId('live').filter({ hasText: 'Reset:' }).waitFor({ state: 'attached' });
+  await page.getByTestId('menu-button').evaluate((el) => new Promise((resolve) => { const deadline = performance.now() + 2000; const verify = () => { if (el === document.activeElement) return resolve(true); if (performance.now() >= deadline) return resolve(false); requestAnimationFrame(verify); }; verify(); })).then((ok) => check(ok, 'Menu Reset restores Menu focus'));
+  await openSheet();
   await page.getByRole('button', { name: 'Present', exact: true }).click();
+  await page.getByTestId('menu-button').evaluate((el) => new Promise((resolve) => { const deadline = performance.now() + 2000; const verify = () => { if (el === document.activeElement) return resolve(true); if (performance.now() >= deadline) return resolve(false); requestAnimationFrame(verify); }; verify(); })).then((ok) => check(ok, 'Menu Present restores Menu focus'));
   check(await page.evaluate(() => document.documentElement.dataset.present === '1') && await page.getByRole('toolbar', { name: 'Presenter controls' }).isVisible(), 'intermediate Menu opens Present');
   await page.keyboard.press('Escape');
   check(await page.evaluate(() => document.documentElement.dataset.present !== '1'), 'Escape leaves Present');
@@ -235,14 +242,14 @@ try {
   await page.keyboard.press('Escape');
   await page.getByTestId('talk-track-dialog').waitFor({ state: 'detached' });
   check((await page.getByTestId('menu-sheet').count()) === 0, 'a sheet tool closes its sheet');
-  check(await page.getByTestId('menu-button').evaluate((el) => el === document.activeElement), 'Escape from a sheet-opened Talk track restores Menu focus');
+  await page.getByTestId('menu-button').evaluate((el) => new Promise((resolve) => { const deadline = performance.now() + 2000; const verify = () => { if (el === document.activeElement) return resolve(true); if (performance.now() >= deadline) return resolve(false); requestAnimationFrame(verify); }; verify(); })).then((ok) => check(ok, 'Escape from a sheet-opened Talk track restores Menu focus'));
   await page.setViewportSize({ width: 375, height: 900 });
   await openSheet();
   await page.getByRole('button', { name: 'Talk track', exact: true }).click();
   await page.getByTestId('talk-track-dialog').waitFor();
   await page.getByTestId('talk-track-dialog').locator('.fd-close-btn').click();
   await page.getByTestId('talk-track-dialog').waitFor({ state: 'detached' });
-  check(await page.getByTestId('menu-button').evaluate((el) => el === document.activeElement), 'Close from a sheet-opened Talk track restores Menu focus');
+  await page.getByTestId('menu-button').evaluate((el) => new Promise((resolve) => { const deadline = performance.now() + 2000; const verify = () => { if (el === document.activeElement) return resolve(true); if (performance.now() >= deadline) return resolve(false); requestAnimationFrame(verify); }; verify(); })).then((ok) => check(ok, 'Close from a sheet-opened Talk track restores Menu focus'));
   await page.setViewportSize({ width: 1100, height: 900 });
   await layout('audit-1100-light');
   await page.getByTestId('page-diagram').click();
@@ -317,7 +324,7 @@ try {
   await page.setViewportSize({ width: 1200, height: 900 });
   await page.goto(`${base}/#/help`);
   await page.waitForFunction(() => document.querySelectorAll('.top-menu__row > .shell-bar__nav [role="tab"][tabindex="0"]').length === 1 && !document.querySelector('.top-menu__row > .shell-bar__nav').inert);
-  check(await page.locator('.top-menu__row > .shell-bar__nav [role="tab"][tabindex="0"]').count() === 1 && await page.getByTestId('page-explorer').getAttribute('aria-selected') === 'true', 'Help retains one keyboard-focusable desktop destination');
+  check(await page.locator('.top-menu__row > .shell-bar__nav [role="tab"][tabindex="0"]').count() === 1 && await page.getByTestId('page-explorer').getAttribute('aria-selected') === 'false', 'Help retains one keyboard-focusable destination without a false selection');
   await page.getByTestId('page-explorer').focus();
   await page.keyboard.press('ArrowRight');
   check((await page.evaluate(() => location.hash)) === '#/connections', 'a desktop destination arrow key still navigates from Help');

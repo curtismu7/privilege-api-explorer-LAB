@@ -63,7 +63,8 @@ function HeaderExtras({ mode, realAllowed, onModeChange, say, verification }) {
 }
 
 function Navigation({ page, onSelect }) {
-  const current = NAV.some(([id]) => id === page) ? page : "explorer";
+  const selected = NAV.some(([id]) => id === page) ? page : null;
+  const current = selected ?? "explorer";
   const { root, sheet } = useSheetPlacement();
   const desktop = useContext(CompactNavigationContext);
   const dismiss = useContext(SheetDismissContext);
@@ -81,7 +82,7 @@ function Navigation({ page, onSelect }) {
   const idPrefix = sheet ? "sheet-" : "";
   return <nav ref={root} className={`shell-bar__nav${sheet ? " sheet-views" : ""}`} aria-label="Pages" aria-hidden={!sheet && !desktop ? true : undefined} inert={!sheet && !desktop ? "" : undefined}>
     <div role="tablist" aria-label="Pages">
-      {NAV.map(([id, label]) => <a key={id} href={`#/${id}`} id={`${idPrefix}page-${id}`} data-testid={`${idPrefix}page-${id}`} role="tab" aria-selected={current === id} aria-controls={`panel-${id}`} aria-current={current === id ? "page" : undefined} tabIndex={sheet ? 0 : desktop && current === id ? 0 : -1}
+      {NAV.map(([id, label]) => <a key={id} href={`#/${id}`} id={`${idPrefix}page-${id}`} data-testid={`${idPrefix}page-${id}`} role="tab" aria-selected={selected === id} aria-controls={selected === id ? `panel-${id}` : undefined} aria-current={current === id ? "page" : undefined} tabIndex={sheet ? 0 : desktop && current === id ? 0 : -1}
         onClick={(event) => { if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return; event.preventDefault(); onSelect(id); }} onKeyDown={(event) => onKeyDown(event, id)}>{label}</a>)}
     </div>
   </nav>;
