@@ -111,6 +111,10 @@ try {
   await shot('empty-1600-light');
   await page.getByTestId('mode-modal-ok').click();
   await page.waitForFunction(() => [...document.querySelectorAll('a')].some((el) => el.id === 'page-explorer') && document.querySelector('#panel-explorer-label'));
+  await page.getByTestId('page-connections').focus();
+  await page.setViewportSize({ width: 900, height: 950 });
+  await page.getByTestId('menu-button').evaluate((el) => new Promise((resolve) => { const deadline = performance.now() + 2000; const verify = () => { if (el === document.activeElement) return resolve(true); if (performance.now() >= deadline) return resolve(false); requestAnimationFrame(verify); }; verify(); })).then((ok) => check(ok, 'a direct desktop-to-compact resize restores Menu focus'));
+  await page.setViewportSize({ width: 1600, height: 950 });
 
   check((await page.getByTestId('mode-modal').count()) === 0, 'Got it closes the modal');
   await page.reload({ waitUntil: 'networkidle' });

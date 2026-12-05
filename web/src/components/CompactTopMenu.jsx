@@ -51,6 +51,9 @@ export default function CompactTopMenu({ children, shelfUrl, ...props }) {
       else if (media.matches && focusedMenu) frame = requestAnimationFrame(() => root.current?.querySelector('.top-menu__row > .shell-bar__nav [aria-current="page"]')?.focus({ preventScroll: true }));
       else if (!media.matches && (leavingDestination || open)) {
         focusedDestination.current = false;
+        // The compact Menu's pointer-down can blur its destination before its
+        // own media change event arrives; that is no longer a desktop transition.
+        if (document.activeElement === menu()) return;
         frame = requestAnimationFrame(() => menu()?.focus({ preventScroll: true }));
       }
     };
@@ -112,9 +115,17 @@ export default function CompactTopMenu({ children, shelfUrl, ...props }) {
     };
   }, []);
   return <CompactNavigationContext.Provider value={desktop}><SheetDismissContext.Provider value={dismiss}><span ref={root} className="compact-top-menu" onFocus={(event) => {
-    if (event.target.matches('.top-menu__row > .shell-bar__nav [role="tab"]')) focusedDestination.current = true;
-  }} onBlur={(event) => {
-    if (event.target.matches('.top-menu__row > .shell-bar__nav [role="tab"]')) focusedDestination.current = false;
+    focusedDestination.current = event.target.matches('.top-menu__row > .shell-bar__nav [role="tab"]');
+  }} onBlurCapture={(event) => {
+    if (!event.target.matches('.top-menu__row > .shell-bar__nav [role="tab"]')) return;
+    const hidden = !event.target.getClientRects().length;
+    // Native hiding may blur before matchMedia reports compact. Retain that
+    // focus decision until the media event has chosen the compact placement,
+    // rather than misclassifying an ordinary desktop click as a resize.
+    if (!hidden) {
+      focusedDestination.current = false;
+      if (!desktopNavigation() && !event.relatedTarget) menu()?.focus({ preventScroll: true });
+    }
   }} onClick={(event) => {
     if (!menu() && event.target.closest('.sheet [role="tab"]')) dismiss(false);
     else if (sheet() && event.target.closest('.sheet [role="tab"], .sheet a')) dismiss();

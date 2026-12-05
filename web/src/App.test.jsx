@@ -116,6 +116,20 @@ test("compact keyboard destination selection closes the sheet and retains the se
   await act(async () => { resizeNavigation(false); });
 });
 
+test("CSS-hidden native blur before the compact media event retains the outgoing destination focus", async () => {
+  fakeApi();
+  const resizeNavigation = stubNavigationMedia();
+  render(<App />);
+  await userEvent.setup().click(await screen.findByTestId("mode-modal-ok"));
+  const destination = await screen.findByTestId("page-connections");
+  destination.focus();
+  destination.style.display = "none";
+  destination.blur();
+  expect(document.activeElement).toBe(document.body);
+  await act(async () => { resizeNavigation(false); });
+  await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+});
+
 test("a focused desktop destination moves to Menu when navigation becomes compact", async () => {
   fakeApi();
   const resizeNavigation = stubNavigationMedia();
