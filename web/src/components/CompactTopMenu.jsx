@@ -118,7 +118,8 @@ export default function CompactTopMenu({ children, shelfUrl, ...props }) {
     focusedDestination.current = event.target.matches('.top-menu__row > .shell-bar__nav [role="tab"]');
   }} onBlurCapture={(event) => {
     if (!event.target.matches('.top-menu__row > .shell-bar__nav [role="tab"]')) return;
-    const hidden = !event.target.getClientRects().length;
+    // An incoming focus target is an ordinary transfer, never CSS hiding.
+    const hidden = !event.relatedTarget && !event.target.getClientRects().length;
     // Native hiding may blur before matchMedia reports compact. Retain that
     // focus decision until the media event has chosen the compact placement,
     // rather than misclassifying an ordinary desktop click as a resize.
