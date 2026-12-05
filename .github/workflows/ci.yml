@@ -30,7 +30,7 @@ jobs:
       - run: npm ci
       - run: npm test
       # Compare only with the immutable canonical bundle, never mutable main or a later excluded shared change.
-      - run: STANDALONE_UI_CANONICAL_URL=https://raw.githubusercontent.com/curtismu7/AI-DEMO-Standalone/da1b968c1eb3b4824cc2a685fb261a6a5669a052/shared/standalone-ui.css bash scripts/check-ui-standard.sh
+      - run: STANDALONE_UI_CANONICAL_URL=https://raw.githubusercontent.com/curtismu7/AI-DEMO-Standalone/7072b01bfea0b1c67563e5bb9861d17d5b3a3923/shared/standalone-ui.css bash scripts/check-ui-standard.sh
 
   doctor:
     runs-on: ubuntu-latest
